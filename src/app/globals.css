@@ -928,6 +928,20 @@ button.ios-glass:active {
   animation: tab-slide-in-left 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* A tab that arrives under something that already moved there (the trend sheet growing into explore): just a fade. */
+@keyframes tab-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tab-fade-in {
+  animation: tab-fade-in 200ms ease-out;
+}
+
 @keyframes nav-icon-glow {
   0% {
     opacity: 0;
@@ -1088,6 +1102,7 @@ button.ios-glass:active {
   .nav-pop-in,
   .tab-slide-in-right,
   .tab-slide-in-left,
+  .tab-fade-in,
   .nav-icon-glow,
   .chain-card-in,
   .chain-card-swapped,
@@ -1401,6 +1416,183 @@ button.ios-card:not(:disabled):active {
 .hero-root[data-focus="true"] .hero-dock {
   opacity: 0 !important;
   pointer-events: none;
+}
+
+/* 실시간 트렌드 코스 (home-browse-panel.tsx): a sheet over the bottom of the first screen.
+   peek   = as much of it as fits under the first screen's content (--trend-peek, from the screen height);
+   tucked = just its handle and title;
+   open   = over the whole screen, wearing the explore screen's face (it then hands over to the explore tab).
+   It slides up once the first screen has appeared; while the search box is in use it slides back down (translate, so it
+   never fights the entrance); while its handle is dragged it follows the finger (translate set inline). */
+.trend-sheet {
+  /* Both include the 34 px terms strip under the sheet (see .trend-legal). */
+  --trend-peek: calc(clamp(76px, calc(100dvh - 540px), 300px) + 34px);
+  --trend-tucked: 118px;
+  /* The sheet is as tall as the screen and is moved, not resized: a transform glides on the compositor, while animating
+     its top edge made every frame lay the page out again (the stutter). */
+  --trend-y: calc(100% - var(--trend-peek));
+  top: 0;
+  transform: translateY(var(--trend-y));
+  border-radius: 1.75rem 1.75rem 0 0;
+  overflow: hidden;
+  /* No backdrop blur: blurring a full-screen layer while it moves costs more frames than it is worth. */
+  background: var(--glass-read);
+  box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.1);
+  /* No will-change: a permanently promoted layer drew the sheet's text soft when it rested at a fractional position. */
+  animation: trend-sheet-in 640ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  transition:
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 360ms ease,
+    background-color 360ms ease,
+    box-shadow 360ms ease,
+    translate 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease;
+}
+
+.trend-sheet--no-entrance {
+  animation: none;
+}
+
+.trend-sheet--tucked {
+  --trend-y: calc(100% - var(--trend-tucked));
+}
+
+.trend-sheet--half {
+  --trend-y: 40%;
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: var(--background);
+}
+
+.trend-sheet--open {
+  --trend-y: 0px;
+  border-radius: 0;
+  background: var(--background);
+  box-shadow: none;
+}
+
+/* Following the finger: no easing at all, or the sheet lags behind it. */
+.trend-sheet--dragging {
+  transition: none;
+}
+
+.trend-sheet[data-hidden="true"] {
+  translate: 0 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.trend-face {
+  transition: opacity 180ms ease;
+}
+
+.trend-face--away {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.trend-body {
+  transition: opacity 200ms ease;
+}
+
+.trend-body--tucked {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The explore screen's face inside the sheet: comes in during the second half of the growth, leaves first on the way back. */
+.trend-explore {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+/* While photos travel between the row and the list, the copies at both ends wait (the travelling ones stand in). */
+.trend-explore--landing article img,
+.trend-explore--landing article .-bottom-1,
+.trend-explore--landing [data-trend-title],
+.trend-explore--landing [data-trend-tabs],
+.trend-face--morphing .trend-row-photo,
+.trend-face--morphing [data-trend-title],
+.trend-face--morphing [data-trend-tabs] {
+  visibility: hidden;
+}
+
+/* The terms / privacy strip at the very bottom, below the resting sheet and set apart from it by a hairline. */
+.trend-legal {
+  height: calc(34px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--background);
+  border-top: 1px solid var(--border);
+  transition: opacity 260ms ease, translate 260ms ease;
+}
+
+.trend-legal--away {
+  opacity: 0;
+  translate: 0 100%;
+  pointer-events: none;
+}
+
+/* Behind the sheet: the first screen blurs and dims as the sheet rises. */
+.trend-backdrop {
+  pointer-events: none;
+  opacity: 0;
+  background: rgba(15, 23, 42, 0.14);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition: opacity 440ms ease;
+}
+
+.trend-backdrop--half {
+  opacity: 0.6;
+  pointer-events: auto;
+}
+
+.trend-backdrop--open {
+  opacity: 1;
+}
+
+.trend-backdrop[data-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* After letting go: the photos, their rank circles and the two faces finish with the sheet's own easing. */
+.trend-morph--settling .trend-morph-photo,
+.trend-morph--settling [data-morph-badge],
+.trend-morph--settling [data-morph-title],
+.trend-morph--settling [data-morph-tabs] {
+  transition:
+    transform 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    font-size 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trend-face--settling {
+  transition: opacity 440ms ease !important;
+}
+
+.trend-explore--in {
+  opacity: 1;
+  transition: opacity 240ms ease 200ms;
+}
+
+@keyframes trend-sheet-in {
+  from {
+    translate: 0 100%;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trend-sheet,
+  .trend-face,
+  .trend-body,
+  .trend-explore {
+    animation: none;
+    transition: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

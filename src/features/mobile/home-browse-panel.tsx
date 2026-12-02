@@ -1,0 +1,727 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { ArrowLeftIcon, CompassIcon } from "@/components/layout/app-icons";
+import { useLocale, useT } from "@/features/mobile/i18n/i18n-context";
+import { getTripCoverPlace, localizePlace, localizeTrip, type FeedTrip } from "@/features/mobile/mobile-data";
+import { PlacePhoto } from "@/features/mobile/place-photo";
+import { LegalLinks } from "@/features/mobile/legal-links";
+import { PlaceScroller } from "@/features/mobile/place-scroller";
+import { SlidingTabs } from "@/features/mobile/sliding-tabs";
+import { TripFeedList } from "@/features/mobile/trip-feed-list";
+import { cn } from "@/lib/utils";
+
+// "탐색" (a preview of the explore tab): a sheet at the bottom of the first screen (plan C of the first-screen redesign).
+// It carries the explore tab's name so a first-time visitor sees they are the same thing.
+//
+// Four resting states, by how high the sheet stands:
+//   tucked: just the handle and the title;
+//   peek:   the title, the 실시간 / 주간 / 팔로잉 tabs and a sideways row of course cards;
+//   half:   the sheet's top at 40% of the screen, already wearing the explore list (the cards stacked vertically);
+//   open:   over the whole screen with the explore screen's own top; the real explore tab then takes its place.
+//
+// Between peek and half the cards move with the finger: each photo, with its rank circle, travels from its spot in the
+// sideways row to its spot in the vertical list in proportion to how far the handle has been pulled. On letting go the
+// sheet settles on the nearest state (a flick counts) and the photos finish the trip or go back. The handle is the only
+// way up (no expand icon). Coming back from explore plays it backwards. The terms / privacy links sit in a strip of
+// their own below the sheet while it rests low.
+
+export type HomeBrowseSort = "live" | "weekly" | "following";
+export type TrendSheetMode = "tucked" | "peek" | "half" | "open";
+
+const ROW_COUNT = 10;
+const LIST_COUNT = 6;
+const MORPH_COUNT = 4;
+const SETTLE_MS = 440;
+// The strip at the very bottom with the terms / privacy links: the sheet rests above it while low.
+const LEGAL_STRIP_PX = 34;
+const TUCKED_PX = 84 + LEGAL_STRIP_PX;
+const HALF_RATIO = 0.4;
+// How long after the sheet starts opening the explore tab takes over (the sheet and the photos have arrived).
+export const TREND_HANDOVER_MS = 480;
+
+type Box = { left: number; top: number; width: number; height: number };
+type MorphGeometry = {
+  id: string;
+  from: Box; // the photo in the row, in the frame, as measured
+  to: Box; // the photo in the vertical list, relative to the sheet's top
+  fromBadge: { x: number; y: number }; // rank circle offset from the photo's corner in the row
+  toBadge: { x: number; y: number }; // and in the list
+};
+type MorphItem = { id: string; src: string; rank: number | null };
+// The "탐색" title: from the row face's heading to the list face's, relative to the sheet's top (row: as at peek).
+type TitleGeometry = { from: { left: number; top: number; size: number }; to: { left: number; top: number; size: number } };
+// The 실시간 / 주간 tabs: from the row face to the list face's slot, relative to the sheet's top (row: as at peek).
+type TabsGeometry = { from: { left: number; top: number; width: number }; to: { left: number; top: number; width: number } };
+// How far the list face's title moves right once fully open (room for explore's back button: pl-14).
+const OPEN_TITLE_SHIFT = 56;
+
+function peekPx() {
+  return Math.min(300, Math.max(76, window.innerHeight - 540)) + LEGAL_STRIP_PX;
+}
+
+function lerp(a: number, b: number, p: number) {
+  return a + (b - a) * p;
+}
+
+export function HomeTrendSheet({
+  trips,
+  explorePreviewTabs,
+  followingHandles,
+  showFollowing,
+  mode,
+  hidden,
+  enterDelayMs,
+  unfoldOnMount,
+  sort,
+  onSortChange,
+  likedIds,
+  savedIds,
+  onModeChange,
+  onExpand,
+  onOpenTrip,
+  onToggleLike,
+  onToggleSave,
+}: {
+  trips: FeedTrip[];
+  // The explore screen's own tab bar, shown once the sheet is fully open so nothing changes at the hand-over.
+  explorePreviewTabs: ReactNode;
+  followingHandles: string[];
+  showFollowing: boolean;
+  mode: TrendSheetMode;
+  // While the search box above is in use the sheet steps out of the way.
+  hidden: boolean;
+  // null = no entrance (coming back from explore, where the sheet folds down from the full screen instead). Read once,
+  // when the sheet appears: a later change must not restart the entrance (it made the sheet vanish and slide in again).
+  enterDelayMs: number | null;
+  // Mounted open on the way back from explore: fold down to peek with the photos flying back into the row.
+  unfoldOnMount: boolean;
+  // The chosen ranking lives with the app shell: it survives the trip to explore and back (the sheet is remounted).
+  sort: HomeBrowseSort;
+  onSortChange: (sort: HomeBrowseSort) => void;
+  likedIds: Set<string>;
+  savedIds: Set<string>;
+  onModeChange: (mode: TrendSheetMode) => void;
+  // The sheet has opened all the way: the explore tab takes over (same order).
+  onExpand: (sort: HomeBrowseSort) => void;
+  onOpenTrip: (trip: FeedTrip, origin?: DOMRect, photo?: DOMRect) => void;
+  onToggleLike: (id: string) => void;
+  onToggleSave: (id: string) => void;
+}) {
+  const t = useT();
+  const { locale } = useLocale();
+  const activeSort = sort === "following" && !showFollowing ? "live" : sort;
+  const isOpen = mode === "open";
+  const showsList = mode === "half" || mode === "open";
+  const [entranceDelay] = useState(enterDelayMs);
+
+  // Exactly the explore tab's order for the same sort (its comparators), so the list here and the real tab show the
+  // same cards in the same places. The row leaves the person's own courses out.
+  const exploreOrder = useMemo(() => {
+    if (activeSort === "following") {
+      const followed = new Set(followingHandles);
+      return trips
+        .filter((trip) => followed.has(trip.authorHandle))
+        .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id));
+    }
+    if (activeSort === "weekly") {
+      return [...trips].sort((a, b) => b.rankScore - a.rankScore || b.likes + b.saved - (a.likes + a.saved));
+    }
+    return [...trips].sort((a, b) => b.likes + b.saved + b.comments - (a.likes + a.saved + a.comments));
+  }, [trips, followingHandles, activeSort]);
+  const ordered = useMemo(() => exploreOrder.filter((trip) => !trip.isMine), [exploreOrder]);
+
+  const sheetRef = useRef<HTMLElement>(null);
+  const rowFaceRef = useRef<HTMLDivElement>(null);
+  const listFaceRef = useRef<HTMLDivElement>(null);
+  const morphLayerRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+
+  // ---- tab change: the row's cards glide to their new places, newcomers rise in ---------------------------
+  const rowLeftsRef = useRef<Map<string, number> | null>(null);
+  function chooseSort(next: HomeBrowseSort) {
+    if (next === activeSort) {
+      return;
+    }
+    const before = new Map<string, number>();
+    rowFaceRef.current?.querySelectorAll<HTMLElement>("[data-row-trip]").forEach((card) => {
+      before.set(card.dataset.rowTrip ?? "", card.getBoundingClientRect().left);
+    });
+    rowLeftsRef.current = before;
+    onSortChange(next);
+  }
+  useLayoutEffect(() => {
+    const before = rowLeftsRef.current;
+    rowLeftsRef.current = null;
+    if (!before || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    let newcomer = 0;
+    rowFaceRef.current?.querySelectorAll<HTMLElement>("[data-row-trip]").forEach((card, index) => {
+      const was = before.get(card.dataset.rowTrip ?? "");
+      if (was !== undefined) {
+        const dx = was - card.getBoundingClientRect().left;
+        if (Math.abs(dx) > 1) {
+          // Moved: it glides from its old place to the new one.
+          card.animate([{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }], {
+            duration: 480,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          });
+        } else if (index < 5) {
+          // Same place: a small wave along the row, so the switch always reads as a change.
+          card.animate(
+            [
+              { transform: "translateY(0)", opacity: 1 },
+              { transform: "translateY(10px)", opacity: 0.55, offset: 0.4 },
+              { transform: "translateY(0)", opacity: 1 },
+            ],
+            { duration: 420, delay: 45 * index, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+          );
+        }
+      } else if (index < 4) {
+        card.animate(
+          [
+            { opacity: 0, transform: "translateY(16px) scale(0.92)" },
+            { opacity: 1, transform: "translateY(0) scale(1)" },
+          ],
+          { duration: 400, delay: 50 * newcomer++, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" },
+        );
+      }
+      card
+        .querySelector<HTMLElement>("[data-rank]")
+        ?.animate([{ transform: "scale(0.5)" }, { transform: "scale(1.18)" }, { transform: "scale(1)" }], { duration: 380, delay: 80 });
+    });
+  }, [activeSort]);
+
+  // ---- the morph between the row and the list -------------------------------------------------------------
+  const [morphItems, setMorphItems] = useState<MorphItem[]>([]);
+  const geometryRef = useRef<MorphGeometry[]>([]);
+  const titleGeometryRef = useRef<TitleGeometry | null>(null);
+  const tabsGeometryRef = useRef<TabsGeometry | null>(null);
+  // The sheet's top while a finger holds it (null otherwise).
+  const dragTopRef = useRef<number | null>(null);
+  // Same for the way back from explore (open -> peek).
+  const foldPendingRef = useRef(false);
+
+  // The resting tops (in the frame) of each state.
+  function stateTops() {
+    const frame = sheetRef.current?.offsetParent as HTMLElement | null;
+    const height = frame?.clientHeight ?? window.innerHeight;
+    return { tucked: height - TUCKED_PX, peek: height - peekPx(), half: Math.round(height * HALF_RATIO), open: 0 };
+  }
+
+  // Where each visible row photo is, and where it lands in the list (the list face is always rendered, hidden, so its
+  // places can be measured). Only from peek, where the row is where it rests.
+  function measureMorph(): MorphItem[] {
+    const sheet = sheetRef.current;
+    const frame = sheet?.offsetParent as HTMLElement | null;
+    if (!sheet || !frame) {
+      return [];
+    }
+    const frameBox = frame.getBoundingClientRect();
+    const sheetBox = sheet.getBoundingClientRect();
+    const items: MorphItem[] = [];
+    const geometry: MorphGeometry[] = [];
+    for (const card of rowFaceRef.current?.querySelectorAll<HTMLElement>("[data-row-trip]") ?? []) {
+      if (items.length >= MORPH_COUNT) break;
+      const id = card.dataset.rowTrip ?? "";
+      const img = card.querySelector("img");
+      const target = listFaceRef.current?.querySelector<HTMLElement>(`[data-trip-id="${CSS.escape(id)}"] img`);
+      if (!img || !target || !img.currentSrc) continue;
+      const from = img.getBoundingClientRect();
+      if (from.right < frameBox.left + 4 || from.left > frameBox.right - 4) continue; // scrolled out of the row
+      if (from.width < 8) continue; // not laid out
+      const to = target.getBoundingClientRect();
+      const rankEl = card.querySelector<HTMLElement>("[data-rank]");
+      const rowBadge = rankEl?.getBoundingClientRect();
+      const listBadge = target.parentElement?.querySelector<HTMLElement>("span.absolute")?.getBoundingClientRect();
+      geometry.push({
+        id,
+        // The row photo as it sits when the sheet rests at peek (measured from any state: the row rides with the sheet).
+        from: { left: from.left - frameBox.left, top: from.top - sheetBox.top + stateTops().peek, width: from.width, height: from.height },
+        to: { left: to.left - frameBox.left, top: to.top - sheetBox.top, width: to.width, height: to.height },
+        fromBadge: rowBadge ? { x: rowBadge.left - from.left, y: rowBadge.top - from.top } : { x: 8, y: 8 },
+        toBadge: listBadge ? { x: listBadge.left - to.left, y: listBadge.top - to.top } : { x: -4, y: to.height - 20 },
+      });
+      items.push({ id, src: img.currentSrc, rank: rankEl?.textContent ? Number(rankEl.textContent) : null });
+    }
+    geometryRef.current = geometry;
+    // The title rides along with the photos.
+    const rowTitle = rowFaceRef.current?.querySelector<HTMLElement>("[data-trend-title]");
+    const listTitle = listFaceRef.current?.querySelector<HTMLElement>("[data-trend-title]");
+    if (rowTitle && listTitle && items.length > 0) {
+      const a = rowTitle.getBoundingClientRect();
+      const b = listTitle.getBoundingClientRect();
+      const listShift = mode === "open" ? OPEN_TITLE_SHIFT : 0;
+      titleGeometryRef.current = {
+        from: { left: a.left - frameBox.left, top: a.top - sheetBox.top + stateTops().peek, size: parseFloat(getComputedStyle(rowTitle).fontSize) },
+        to: { left: b.left - frameBox.left - listShift, top: b.top - sheetBox.top, size: parseFloat(getComputedStyle(listTitle).fontSize) },
+      };
+    } else {
+      titleGeometryRef.current = null;
+    }
+    // So do the tabs.
+    const rowTabs = rowFaceRef.current?.querySelector<HTMLElement>("[data-trend-tabs]");
+    const listTabs = listFaceRef.current?.querySelector<HTMLElement>("[data-trend-tabs]");
+    if (rowTabs && listTabs && items.length > 0) {
+      const a = rowTabs.getBoundingClientRect();
+      const b = listTabs.getBoundingClientRect();
+      tabsGeometryRef.current = {
+        from: { left: a.left - frameBox.left, top: a.top - sheetBox.top + stateTops().peek, width: a.width },
+        to: { left: b.left - frameBox.left, top: b.top - sheetBox.top, width: b.width },
+      };
+    } else {
+      tabsGeometryRef.current = null;
+    }
+    return items;
+  }
+
+  // Places the photos for a sheet whose top is at `sheetTop`: between peek and half they travel in proportion (the row
+  // rides up with the sheet while they leave it); above half they ride with the sheet in their list places.
+  function placeMorph(sheetTop: number) {
+    const tops = stateTops();
+    const progress = Math.min(1, Math.max(0, (tops.peek - sheetTop) / Math.max(1, tops.peek - tops.half)));
+    const rise = sheetTop - tops.peek;
+    for (const g of geometryRef.current) {
+      const el = morphLayerRef.current?.querySelector<HTMLElement>(`[data-morph="${CSS.escape(g.id)}"]`);
+      if (!el) continue;
+      const left = lerp(g.from.left, g.to.left, progress);
+      const top = lerp(g.from.top + rise, sheetTop + g.to.top, progress);
+      el.style.transform = `translate(${left}px, ${top}px)`;
+      el.style.width = `${lerp(g.from.width, g.to.width, progress)}px`;
+      el.style.height = `${lerp(g.from.height, g.to.height, progress)}px`;
+      const badge = el.querySelector<HTMLElement>("[data-morph-badge]");
+      if (badge) {
+        badge.style.transform = `translate(${lerp(g.fromBadge.x, g.toBadge.x, progress)}px, ${lerp(g.fromBadge.y, g.toBadge.y, progress)}px)`;
+      }
+    }
+    const title = titleGeometryRef.current;
+    const titleEl = morphLayerRef.current?.querySelector<HTMLElement>("[data-morph-title]");
+    if (title && titleEl) {
+      // Above half the title also slides right into explore's place beside the back button.
+      const openShare = Math.min(1, Math.max(0, (tops.half - sheetTop) / Math.max(1, tops.half)));
+      const left = lerp(title.from.left, title.to.left, progress) + OPEN_TITLE_SHIFT * openShare;
+      const top = lerp(title.from.top + rise, sheetTop + title.to.top, progress);
+      titleEl.style.transform = `translate(${left}px, ${top}px)`;
+      titleEl.style.visibility = "visible";
+      titleEl.style.fontSize = `${lerp(title.from.size, title.to.size, progress)}px`;
+    }
+    const tabs = tabsGeometryRef.current;
+    const tabsEl = morphLayerRef.current?.querySelector<HTMLElement>("[data-morph-tabs]");
+    if (tabs && tabsEl) {
+      tabsEl.style.transform = `translate(${lerp(tabs.from.left, tabs.to.left, progress)}px, ${lerp(tabs.from.top + rise, sheetTop + tabs.to.top, progress)}px)`;
+      tabsEl.style.width = `${lerp(tabs.from.width, tabs.to.width, progress)}px`;
+      tabsEl.style.visibility = "visible";
+    }
+    // The screen behind blurs as the sheet rises.
+    if (backdropRef.current) {
+      backdropRef.current.style.opacity = String(Math.min(1, Math.max(0, (tops.peek - sheetTop) / Math.max(1, tops.peek))));
+    }
+    // The row face hands over to the list face as the photos travel.
+    if (rowFaceRef.current) rowFaceRef.current.style.opacity = String(Math.max(0, 1 - progress * 1.8));
+    if (listFaceRef.current) listFaceRef.current.style.opacity = String(Math.min(1, Math.max(0, progress * 1.6 - 0.5)));
+  }
+
+  function clearInlineMotion() {
+    for (const face of [rowFaceRef.current, listFaceRef.current, backdropRef.current]) {
+      if (face) face.style.opacity = "";
+    }
+  }
+
+  // Lets the sheet and the photos glide to a resting state, then leaves the layout to the state's classes.
+  function settleTo(target: TrendSheetMode) {
+    const sheet = sheetRef.current;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const hasMorph = geometryRef.current.length > 0 && !reduce;
+    if (sheet) {
+      sheet.classList.remove("trend-sheet--dragging");
+      sheet.style.transform = "";
+    }
+    if (hasMorph) {
+      morphLayerRef.current?.classList.add("trend-morph--settling");
+      for (const face of [rowFaceRef.current, listFaceRef.current, backdropRef.current]) face?.classList.add("trend-face--settling");
+      const tops = stateTops();
+      placeMorph(tops[target]);
+    }
+    onModeChange(target);
+    if (target === "open") {
+      window.setTimeout(() => onExpand(activeSort), reduce ? 0 : TREND_HANDOVER_MS);
+    }
+    window.setTimeout(
+      () => {
+        morphLayerRef.current?.classList.remove("trend-morph--settling");
+        for (const face of [rowFaceRef.current, listFaceRef.current, backdropRef.current]) face?.classList.remove("trend-face--settling");
+        geometryRef.current = [];
+        titleGeometryRef.current = null;
+        tabsGeometryRef.current = null;
+        setMorphItems([]);
+        clearInlineMotion();
+      },
+      hasMorph ? SETTLE_MS : 0,
+    );
+  }
+
+  // Placed as soon as they exist (before the first paint), so a photo never shows at the frame's corner.
+  useLayoutEffect(() => {
+    if (morphItems.length === 0) {
+      return;
+    }
+    if (foldPendingRef.current) {
+      // Start at the list places of the full-screen sheet, then fly back into the row.
+      foldPendingRef.current = false;
+      placeMorph(stateTops().open);
+      morphLayerRef.current?.getBoundingClientRect();
+      settleTo("peek");
+      return;
+    }
+    placeMorph(dragTopRef.current ?? stateTops().peek);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [morphItems]);
+
+  // Mounted open on the way back from explore: the opening played backwards.
+  useLayoutEffect(() => {
+    if (!unfoldOnMount) {
+      return;
+    }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const items = reduce ? [] : measureMorph();
+    if (items.length > 0) {
+      foldPendingRef.current = true;
+      // The photos have to exist before the fold can start: one extra render, on purpose.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setMorphItems(items);
+    } else {
+      sheetRef.current?.getBoundingClientRect();
+      settleTo("peek");
+    }
+    // Once, when the sheet appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---- dragging -------------------------------------------------------------------------------------------
+  // The handle row (row face) and the top of the list face can be dragged. The sheet follows the finger (written straight
+  // onto the element: no React render per frame) and, between peek and half, so do the photos.
+  const dragRef = useRef<{
+    startY: number;
+    startTop: number;
+    lastY: number;
+    lastT: number;
+    velocity: number;
+    pointerId: number;
+    moved: boolean;
+  } | null>(null);
+  function currentTop() {
+    const sheet = sheetRef.current;
+    return sheet ? new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42 : 0;
+  }
+
+  function onHandleDown(event: ReactPointerEvent<HTMLElement>) {
+    if (isOpen) {
+      return;
+    }
+    const now = performance.now();
+    dragRef.current = { startY: event.clientY, startTop: currentTop(), lastY: event.clientY, lastT: now, velocity: 0, pointerId: event.pointerId, moved: false };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // capture is a nicety (keeps the drag going outside the handle)
+    }
+  }
+
+  function onHandleMove(event: ReactPointerEvent<HTMLElement>) {
+    const drag = dragRef.current;
+    const sheet = sheetRef.current;
+    if (!drag || !sheet || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    const now = performance.now();
+    drag.velocity = (event.clientY - drag.lastY) / Math.max(1, now - drag.lastT);
+    drag.lastY = event.clientY;
+    drag.lastT = now;
+    const dy = event.clientY - drag.startY;
+    if (!drag.moved) {
+      if (Math.abs(dy) < 5) return;
+      drag.moved = true;
+      sheet.classList.add("trend-sheet--dragging");
+      // Pulled up from peek: the photos join in (measured where they rest). Pulled down, the row simply goes down.
+      if (mode === "peek" && dy < 0 && geometryRef.current.length === 0) {
+        const items = measureMorph();
+        if (items.length > 0) setMorphItems(items);
+      }
+    }
+    const tops = stateTops();
+    // Free between tucked and the top of the screen; beyond either it gives way less and less.
+    let top = drag.startTop + dy;
+    if (top > tops.tucked) top = tops.tucked + (top - tops.tucked) * 0.2;
+    if (top < 0) top *= 0.2;
+    dragTopRef.current = top;
+    sheet.style.transform = `translateY(${top}px)`;
+    if (geometryRef.current.length > 0) {
+      placeMorph(top);
+    } else if (backdropRef.current) {
+      backdropRef.current.style.opacity = String(Math.min(1, Math.max(0, (tops.peek - top) / Math.max(1, tops.peek))));
+    }
+  }
+
+  function onHandleUp(event: ReactPointerEvent<HTMLElement>) {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      dragTopRef.current = null;
+      return;
+    }
+    if (!drag.moved) {
+      dragTopRef.current = null;
+      // A tap on the handle: tucked <-> peek; on the list face, back down to peek.
+      onModeChange(mode === "tucked" ? "peek" : mode === "peek" ? "tucked" : "peek");
+      return;
+    }
+    // Where a flick would carry the sheet, then the nearest resting state to that.
+    const tops = stateTops();
+    const projected = (dragTopRef.current ?? currentTop()) + drag.velocity * 180;
+    let target: TrendSheetMode = "peek";
+    let best = Infinity;
+    for (const name of ["tucked", "peek", "half", "open"] as const) {
+      const distance = Math.abs(projected - tops[name]);
+      if (distance < best) {
+        best = distance;
+        target = name;
+      }
+    }
+    dragTopRef.current = null;
+    settleTo(target);
+  }
+
+  function onHandleCancel() {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    dragTopRef.current = null;
+    if (drag?.moved) {
+      settleTo(mode);
+    }
+  }
+
+  const dragHandlers = {
+    onPointerCancel: onHandleCancel,
+    onPointerDown: onHandleDown,
+    onPointerMove: onHandleMove,
+    onPointerUp: onHandleUp,
+  };
+
+  // Not on the first screen's sheet any more (folded down from outside): no stray photos.
+  useEffect(() => {
+    if (mode === "tucked" && morphItems.length > 0 && geometryRef.current.length === 0) {
+      setMorphItems([]);
+    }
+  }, [mode, morphItems.length]);
+
+  const sorts: { value: HomeBrowseSort; label: string }[] = [
+    { value: "live", label: t("rankingLiveShort") },
+    { value: "weekly", label: t("rankingWeeklyShort") },
+    ...(showFollowing ? [{ value: "following" as const, label: t("exploreSortFollowing") }] : []),
+  ];
+  const emptyLabel = activeSort === "following" ? t("followingFeedEmpty") : t("exploreEmpty");
+  // The explore tab's own segmented control (same look and gliding highlight), in its small size.
+  const sortTabs = (
+    <SlidingTabs fullWidth onChange={chooseSort} options={sorts.map((entry) => ({ value: entry.value, label: entry.label }))} size="sm" value={activeSort} />
+  );
+
+  return (
+    <>
+      {/* The first screen blurs and dims behind the sheet as it rises (half: partly, open: fully). Tapping it at half
+          folds the sheet back down. */}
+      <div
+        aria-hidden="true"
+        className={cn("trend-backdrop absolute inset-0 z-20", `trend-backdrop--${mode}`)}
+        data-hidden={hidden}
+        onClick={() => {
+          if (mode === "half") onModeChange("peek");
+        }}
+        ref={backdropRef}
+      />
+      <section
+        aria-labelledby="home-trend-title"
+        className={cn("trend-sheet absolute inset-x-0 bottom-0 z-30 flex flex-col", `trend-sheet--${mode}`, entranceDelay === null && "trend-sheet--no-entrance")}
+        data-hidden={hidden}
+        data-tour="trend-sheet"
+        ref={sheetRef}
+        style={{ animationDelay: entranceDelay === null ? undefined : `${entranceDelay}ms` }}
+      >
+        {/* The row face (tucked / peek). */}
+        <div
+          className={cn("trend-face flex min-h-0 flex-1 flex-col", showsList && "trend-face--away", morphItems.length > 0 && "trend-face--morphing")}
+          ref={rowFaceRef}
+        >
+          <div className="shrink-0 cursor-grab touch-none px-5 active:cursor-grabbing" {...dragHandlers}>
+            {/* The same grab handle as the place sheet and the share sheet. */}
+            <button aria-label={t(mode === "tucked" ? "homeTrendShow" : "homeTrendTuck")} className="flex w-full justify-center pb-3 pt-3" type="button">
+              <span className="h-1.5 w-11 rounded-full bg-border-strong" />
+            </button>
+            <div className="flex items-center gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-strong">
+                <CompassIcon className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[1.375rem] font-extrabold leading-7 tracking-tight" data-trend-title id="home-trend-title">
+                  {t("homeBrowseTitle")}
+                </h2>
+                <p className="mt-0.5 truncate text-[0.8125rem] font-semibold text-muted">{t("homeTrendSubtitle")}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className={cn("trend-body flex min-h-0 flex-1 flex-col px-5", mode === "tucked" && "trend-body--tucked")}>
+            <div className="mt-4" data-trend-tabs>
+              {sortTabs}
+            </div>
+            <div className="mt-4 shrink-0">
+              {ordered.length === 0 ? (
+                <p className="ios-row p-5 text-center text-sm text-muted">{emptyLabel}</p>
+              ) : (
+                <PlaceScroller>
+                  {ordered.slice(0, ROW_COUNT).map((trip, index) => {
+                    const rawCover = getTripCoverPlace(trip);
+                    const cover = rawCover ? localizePlace(rawCover, locale) : undefined;
+                    const localized = localizeTrip(trip, locale);
+                    return (
+                      // self-start: the row stretches its items to the tallest card, and a button centers what is
+                      // inside it, so cards with shorter titles used to sit lower than the others.
+                      <button
+                        className="flex w-32 shrink-0 flex-col self-start text-left transition active:scale-[0.97]"
+                        data-row-trip={trip.id}
+                        key={trip.id}
+                        onClick={(event) =>
+                          onOpenTrip(trip, event.currentTarget.getBoundingClientRect(), event.currentTarget.querySelector("img")?.getBoundingClientRect())
+                        }
+                        type="button"
+                      >
+                        <span className="trend-row-photo relative block">
+                          {trip.coverImage ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img alt="" className="block h-32 w-32 rounded-2xl bg-surface-muted object-cover" src={trip.coverImage} />
+                          ) : cover ? (
+                            <PlacePhoto className="h-32 w-32 rounded-2xl" place={cover} />
+                          ) : (
+                            <span className="block h-32 w-32 rounded-2xl bg-surface-muted" />
+                          )}
+                          {activeSort !== "following" && (
+                            <span
+                              className={cn(
+                                "absolute left-2 top-2 grid h-6 w-6 place-items-center rounded-full text-xs font-extrabold text-white ring-2 ring-white/80",
+                                index === 0 ? "bg-primary" : "bg-muted",
+                              )}
+                              data-rank
+                            >
+                              {index + 1}
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-2 line-clamp-2 block min-h-[2.6rem] break-keep text-[0.9375rem] font-extrabold leading-snug">{localized.title}</span>
+                        <span className="mt-1 block truncate text-xs font-semibold text-muted">
+                          {t("homeBrowseCounts", { likes: trip.likes.toLocaleString(), saved: trip.saved.toLocaleString() })}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </PlaceScroller>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* The list face (half / open): the explore screen's top. Always rendered (hidden) so the photos' landing places
+            can be measured. In half it has its own handle and the sheet's tabs; once open, explore's back button and tabs. */}
+        <div
+          aria-hidden={!showsList}
+          className={cn(
+            "trend-explore absolute inset-0 flex flex-col px-5 pb-4",
+            // Hidden, it must not catch taps: it lies over the row face.
+            showsList ? "trend-explore--in" : "pointer-events-none",
+            morphItems.length > 0 && "trend-explore--landing",
+          )}
+          ref={listFaceRef}
+        >
+          <span
+            className={cn(
+              "ios-glass absolute left-4 grid h-11 w-11 place-items-center rounded-full text-muted-strong transition-opacity duration-300 [top:calc(0.75rem+env(safe-area-inset-top))]",
+              isOpen ? "opacity-100" : "opacity-0",
+            )}
+          >
+            <ArrowLeftIcon className="h-[1.375rem] w-[1.375rem]" />
+          </span>
+          <div className="shrink-0 cursor-grab touch-none pt-3 active:cursor-grabbing" {...dragHandlers}>
+            <div className={cn("absolute inset-x-0 top-0 flex justify-center pt-3 transition-opacity duration-300", isOpen ? "opacity-0" : "opacity-100")}>
+              <span className="h-1.5 w-11 rounded-full bg-border-strong" />
+            </div>
+            {/* The title makes room for explore's back button only once fully open (where the real explore tab has it). */}
+            <div className={cn("flex h-11 items-center transition-[padding] duration-300 [margin-top:env(safe-area-inset-top)]", isOpen ? "pl-14" : "pl-0")}>
+              <p className="text-2xl font-extrabold tracking-tight" data-trend-title>
+                {t("exploreHeading")}
+              </p>
+            </div>
+          </div>
+          <div className="relative mx-auto mt-4 h-[3.15rem] w-full max-w-[20rem] shrink-0">
+            <div
+              className={cn("absolute inset-x-0 top-1 transition-opacity duration-300", isOpen ? "pointer-events-none opacity-0" : "opacity-100")}
+              data-trend-tabs
+            >
+              {sortTabs}
+            </div>
+            <div className={cn("absolute inset-0 transition-opacity duration-300", isOpen ? "opacity-100" : "pointer-events-none opacity-0")}>
+              {isOpen && explorePreviewTabs}
+            </div>
+          </div>
+          <div className="mt-4 min-h-0 flex-1 overflow-hidden">
+            <TripFeedList
+              emptyLabel={emptyLabel}
+              likedIds={likedIds}
+              mode={activeSort === "following" ? "explore" : "ranking"}
+              onOpenTrip={onOpenTrip}
+              onToggleLike={onToggleLike}
+              onToggleSave={onToggleSave}
+              savedIds={savedIds}
+              trips={exploreOrder.slice(0, LIST_COUNT)}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Terms and privacy (Google's sign-in verification looks for them on the home page): a strip of their own at the
+          very bottom, apart from the sheet, while the sheet rests low. */}
+      <div className={cn("trend-legal absolute inset-x-0 bottom-0 z-[35] flex items-center justify-center", (showsList || hidden) && "trend-legal--away")}>
+        <LegalLinks />
+      </div>
+
+      {/* The photos in transit (with their rank circles), in the frame's coordinates. */}
+      {morphItems.length > 0 && (
+        <div aria-hidden="true" className="trend-morph pointer-events-none absolute inset-0 z-40 overflow-hidden" ref={morphLayerRef}>
+          {/* The tabs in transit (a still copy: the real ones wait at both ends). Invisible until placed. */}
+          <div className="invisible absolute left-0 top-0" data-morph-tabs>
+            <SlidingTabs fullWidth onChange={() => {}} options={sorts.map((entry) => ({ value: entry.value, label: entry.label }))} size="sm" value={activeSort} />
+          </div>
+          {/* Invisible until placed (placeMorph shows it when the title is travelling too). */}
+          <span className="invisible absolute left-0 top-0 whitespace-nowrap font-extrabold leading-7 tracking-tight text-foreground" data-morph-title>
+            {t("homeBrowseTitle")}
+          </span>
+          {morphItems.map((item) => (
+            <div className="trend-morph-photo absolute left-0 top-0" data-morph={item.id} key={item.id}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img alt="" className="block h-full w-full rounded-2xl object-cover shadow-[0_8px_20px_rgba(15,23,42,0.18)]" src={item.src} />
+              {item.rank !== null && (
+                <span
+                  className={cn(
+                    "absolute left-0 top-0 grid h-6 w-6 place-items-center rounded-full text-xs font-extrabold text-white ring-2 ring-white/80",
+                    item.rank === 1 ? "bg-primary" : "bg-muted",
+                  )}
+                  data-morph-badge
+                >
+                  {item.rank}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}

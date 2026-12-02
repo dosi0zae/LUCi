@@ -18,6 +18,7 @@ export function authorHandle(profileId: string): string {
 type FeedRow = {
   id: string;
   author_id: string;
+  author_handle: string | null;
   author_name: string;
   title: string;
   description: string;
@@ -36,7 +37,7 @@ const FEED_LIMIT = 150;
 // The cover picture is not in the list: it is served (and cached) by /api/course-cover/<id>.
 export async function readPublicCourses(viewerId: string | null): Promise<FeedTrip[]> {
   const rows = await query<FeedRow>(
-    `select c.id, c.author_id, p.name as author_name, c.title, c.description, c.place_ids, c.cover_place_id,
+    `select c.id, c.author_id, p.handle as author_handle, coalesce(nullif(p.display_name, ''), p.name) as author_name, c.title, c.description, c.place_ids, c.cover_place_id,
             c.cover_image is not null as has_cover, c.visibility, c.translations, c.published_on, c.updated_at
      from courses c join profiles p on p.id = c.author_id
      where c.visibility = 'public' and not c.hidden and ($1::uuid is null or c.author_id <> $1::uuid)
@@ -48,7 +49,7 @@ export async function readPublicCourses(viewerId: string | null): Promise<FeedTr
     id: row.id,
     title: row.title,
     description: row.description,
-    authorHandle: authorHandle(row.author_id),
+    authorHandle: row.author_handle ?? authorHandle(row.author_id),
     authorName: row.author_name || "Trip Chain",
     visibility: row.visibility,
     placeIds: row.place_ids,
@@ -90,11 +91,22 @@ export async function readCourseStats(viewerId: string | null): Promise<Record<s
   );
 }
 
-type CommentRow = { id: string; body: string; created_at: Date; user_id: string; author_name: string; author_picture: string | null };
+type CommentRow = {
+  id: string;
+  body: string;
+  created_at: Date;
+  user_id: string;
+  author_name: string;
+  author_handle: string | null;
+  author_picture: string | null;
+  has_avatar: boolean;
+  avatar_updated_at: Date | null;
+};
 
 export async function readComments(courseId: string, viewerId: string | null): Promise<TripComment[]> {
   const rows = await query<CommentRow>(
-    `select c.id, c.body, c.created_at, c.user_id, p.name as author_name, p.picture as author_picture
+    `select c.id, c.body, c.created_at, c.user_id, coalesce(nullif(p.display_name, ''), p.name) as author_name,
+            p.handle as author_handle, p.picture as author_picture, p.avatar_image is not null as has_avatar, p.avatar_updated_at
      from comments c join profiles p on p.id = c.user_id
      where c.course_id = $1 and not c.hidden and c.deleted_at is null
      order by c.created_at desc
@@ -107,6 +119,11 @@ export async function readComments(courseId: string, viewerId: string | null): P
     text: row.body,
     createdAt: row.created_at.toISOString(),
     isMine: viewerId !== null && row.user_id === viewerId,
-    ...(row.author_picture ? { authorPicture: row.author_picture } : {}),
+    ...(row.author_handle ? { authorHandle: row.author_handle } : {}),
+    ...(row.has_avatar && row.author_handle
+      ? { authorPicture: `/api/avatar/${row.author_handle}?v=${row.avatar_updated_at?.getTime() ?? 0}` }
+      : row.author_picture
+        ? { authorPicture: row.author_picture }
+        : {}),
   }));
 }

@@ -138,6 +138,7 @@ export type TripComment = {
   authorName: string;
   text: string;
   // Set for comments that come from the database (see /api/comments).
+  authorHandle?: string;
   authorPicture?: string;
   createdAt?: string;
   isMine?: boolean;

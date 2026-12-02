@@ -889,7 +889,17 @@ export function TripDetailSheet({
               {comments.map((comment) => (
                 <div className="ios-row p-4" key={comment.id}>
                   <div className="flex items-center justify-between gap-2">
-                    <p className="min-w-0 truncate text-sm font-extrabold">{comment.authorName}</p>
+                    {comment.authorHandle ? (
+                      <button
+                        className="min-w-0 truncate text-left text-sm font-extrabold"
+                        onClick={() => onOpenAuthor(comment.authorHandle as string)}
+                        type="button"
+                      >
+                        {comment.authorName}
+                      </button>
+                    ) : (
+                      <p className="min-w-0 truncate text-sm font-extrabold">{comment.authorName}</p>
+                    )}
                     {comment.isMine && onDeleteComment && (
                       <button
                         className="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold text-muted transition hover:text-muted-strong active:scale-95"

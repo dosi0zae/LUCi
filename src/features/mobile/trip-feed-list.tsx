@@ -53,6 +53,7 @@ export function TripFeedList({
         return (
           <article
             className="ios-row relative min-w-0 p-4"
+            data-trip-id={trip.id}
             key={trip.id}
           >
             {/* Pinned to the card's top-right, with the same inset as the content's left edge. */}

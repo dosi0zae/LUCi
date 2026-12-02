@@ -10,7 +10,7 @@ export type ViewSnapshot = {
   activeTab: "home" | "explore" | "profile";
   openTripId: string | null;
   isMapOpen: boolean;
-  exploreSort: "all" | "weekly" | "live";
+  exploreSort: "all" | "weekly" | "live" | "following";
   exploreQuery: string;
   course: {
     submittedPrompt: string;

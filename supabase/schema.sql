@@ -140,3 +140,25 @@ create table if not exists public.share_links (
 alter table public.share_links enable row level security;
 revoke all on public.share_links from anon, authenticated;
 grant all on public.share_links to service_role;
+
+-- Profile you choose yourself (step 1 of the community work): a nickname and a picture instead of the Google name
+-- and photo, and the public handle other people see (u-<10 hex>, from the profile id; the id itself never leaves the server).
+alter table public.profiles add column if not exists display_name text;
+alter table public.profiles add column if not exists avatar_image text;   -- small JPEG data URL; served by /api/avatar/<handle>
+alter table public.profiles add column if not exists avatar_updated_at timestamptz;
+alter table public.profiles add column if not exists handle text;
+update public.profiles set handle = 'u-' || left(encode(sha256(convert_to(id::text, 'UTF8')), 'hex'), 10) where handle is null;
+create unique index if not exists profiles_handle_idx on public.profiles (handle);
+
+-- Who follows whom.
+create table if not exists public.follows (
+  follower_id uuid not null references public.profiles (id) on delete cascade,
+  followee_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (follower_id, followee_id),
+  check (follower_id <> followee_id)
+);
+create index if not exists follows_followee_idx on public.follows (followee_id);
+alter table public.follows enable row level security;
+revoke all on public.follows from anon, authenticated;
+grant all on public.follows to service_role;

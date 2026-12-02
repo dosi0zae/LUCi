@@ -152,7 +152,7 @@ export async function readAccountState(userId: string): Promise<IdSets & { publi
     query<{ id: string }>("select place_id as id from place_bookmarks where user_id = $1 order by created_at", [userId]),
     query<TripRow>(
       `select c.id, c.title, c.description, c.place_ids, c.cover_place_id, c.cover_image, c.visibility, c.translations,
-              c.published_on, p.name as author_name
+              c.published_on, coalesce(nullif(p.display_name, ''), p.name) as author_name
        from courses c join profiles p on p.id = c.author_id
        where c.author_id = $1 order by c.created_at desc`,
       [userId],

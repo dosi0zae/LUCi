@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronDownIcon, CloseIcon, CompassIcon, HelpIcon, LanguageIcon, MessageIcon, ThemeIcon } from "@/components/layout/app-icons";
+import { useEffect, useState, type CSSProperties, type ReactNode, type MouseEvent } from "react";
+import { ChevronDownIcon, CloseIcon, CompassIcon, HelpIcon, LanguageIcon, MapSearchIcon, MessageIcon, ThemeIcon } from "@/components/layout/app-icons";
 import { useLocale, useT } from "@/features/mobile/i18n/i18n-context";
 import { SUPPORTED_LOCALES, localeLabel } from "@/features/mobile/i18n/translations";
 import { ProfileAvatar } from "@/features/mobile/my-badge";
@@ -30,13 +30,15 @@ type SideMenuProps = {
   open: boolean;
   onClose: () => void;
   onExplore: () => void;
+  // Opens the map screen ("지도에서 찾기"; it left the first screen for this menu). The row's icon is where the map grows from.
+  onOpenMap: (from: HTMLElement) => void;
   onProfile: () => void;
   // Starts the first-run tutorial again.
   onTutorial: () => void;
 };
 
 // A menu row sits straight on the frosted panel (no pill behind it, no shadow): just a blue icon and the label.
-function Row({ children, icon, onClick, trailing, expanded }: { children: ReactNode; icon: ReactNode; onClick: () => void; trailing?: ReactNode; expanded?: boolean }) {
+function Row({ children, icon, onClick, trailing, expanded }: { children: ReactNode; icon: ReactNode; onClick: (event: MouseEvent<HTMLButtonElement>) => void; trailing?: ReactNode; expanded?: boolean }) {
   return (
     <button
       aria-expanded={expanded}
@@ -44,7 +46,9 @@ function Row({ children, icon, onClick, trailing, expanded }: { children: ReactN
       onClick={onClick}
       type="button"
     >
-      <span className="grid h-8 w-8 shrink-0 place-items-center text-primary">{icon}</span>
+      <span className="grid h-8 w-8 shrink-0 place-items-center text-primary" data-row-icon>
+        {icon}
+      </span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {trailing}
     </button>
@@ -72,7 +76,7 @@ function Chevron({ open }: { open: boolean }) {
 // the first screen glows faintly through it. It holds what the first screen keeps out of sight: the explore feed ("바로 탐색하기"),
 // the screen mode, the language, the tutorial, the feedback form, and (at the bottom) the profile and the terms. It is always mounted and
 // slides by transform, so closing plays too; while shut it is inert (not focusable, not read out).
-export function SideMenu({ account, onClose, onExplore, onProfile, onTutorial, open }: SideMenuProps) {
+export function SideMenu({ account, onClose, onExplore, onOpenMap, onProfile, onTutorial, open }: SideMenuProps) {
   const t = useT();
   const { locale, setLocale } = useLocale();
   const { mode, setMode } = useTheme();
@@ -153,6 +157,18 @@ export function SideMenu({ account, onClose, onExplore, onProfile, onTutorial, o
               }}
             >
               {t("menuExplore")}
+            </Row>
+          </div>
+
+          <div className="motion-reduce:!transition-none" style={enter(1)}>
+            <Row
+              icon={<MapSearchIcon className="h-[1.5rem] w-[1.5rem]" />}
+              onClick={(event) => {
+                onOpenMap(event.currentTarget.querySelector<HTMLElement>("[data-row-icon]") ?? event.currentTarget);
+                onClose();
+              }}
+            >
+              {t("quickBrowse")}
             </Row>
           </div>
 

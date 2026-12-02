@@ -81,7 +81,6 @@ import {
 import { buildGoogleMapsWalkingRouteUrl, buildKakaoWalkingRouteUrl } from "@/features/mobile/route-links";
 import { OnboardingTour } from "@/features/mobile/onboarding-tour";
 import { useHistoryLayers } from "@/features/mobile/use-history-layers";
-import { LegalLinks } from "@/features/mobile/legal-links";
 import { PlaceSheet } from "@/features/mobile/place-sheet";
 import { PlaceScroller } from "@/features/mobile/place-scroller";
 import { useDragScroll } from "@/features/mobile/use-drag-scroll";
@@ -110,14 +109,16 @@ import { ProfileTab } from "@/features/mobile/profile-tab";
 import { signOutOfServer, useAccountSync } from "@/features/mobile/account-sync";
 import { useCommunity, withStats } from "@/features/mobile/community";
 import { readView, writeView } from "@/features/mobile/view-restore";
+import { ProfileEditSheet, type OwnProfile } from "@/features/mobile/profile-edit-sheet";
+import { HomeTrendSheet, type TrendSheetMode } from "@/features/mobile/home-browse-panel";
 
 // There's no bottom tab bar: home is the base screen, explore opens from a floating
 // button on it, and profile from the avatar in its top-right corner. Ranking lives inside
 // explore as a sort option rather than its own screen.
 type TabId = "home" | "explore" | "profile";
-type ExploreSort = "all" | "weekly" | "live";
+type ExploreSort = "all" | "weekly" | "live" | "following";
 // Left to right in the tab bar: live, all (the default, in the middle), weekly. Swiping follows the same order.
-const EXPLORE_SORT_ORDER: ExploreSort[] = ["live", "all", "weekly"];
+const EXPLORE_SORT_ORDER: ExploreSort[] = ["live", "all", "weekly", "following"];
 // Where (px below the scroll area's top) the pinned sort tabs sit: centered on the back button.
 // The tab bar pins (shrinking and rising to the top) once it has scrolled up this close to the top of the list.
 const EXPLORE_TABS_PIN_TOP = 44;
@@ -208,13 +209,34 @@ export function MobileAppShell() {
   // (React's documented pattern for "remembering info from previous renders") is what
   // keeps this in sync with the same render that introduces the new tab's DOM node —
   // an effect would only update it one render too late for that node's entrance class.
+  // The first screen's "실시간 트렌드 코스" sheet: peek / tucked / open (open = growing into, or out of, the explore tab).
+  const [trendMode, setTrendMode] = useState<TrendSheetMode>("peek");
+  // True while explore was reached through the sheet: going back then folds the sheet down out of the full screen.
+  const [exploreFromTrend, setExploreFromTrend] = useState(false);
+  const [trendUnfolding, setTrendUnfolding] = useState(false);
+  // The sheet's ranking (실시간 / 주간 / 팔로잉), kept here so it survives the trip to explore and back.
+  const [trendSort, setTrendSort] = useState<"live" | "weekly" | "following">("live");
   const [prevActiveTab, setPrevActiveTab] = useState<TabId>(activeTab);
   const [tabSlideClass, setTabSlideClass] = useState("tab-slide-in-right");
   // Once the person has left the first screen, coming back to it shows it at once: the staggered rise (logo, then
   // title, subtitle, search box, buttons) plays only on the first visit, or the return looks like it is lagging.
   const [heroReturning, setHeroReturning] = useState(false);
+  // Set just before a tab change that brings its own motion (the trend sheet growing into explore): the new tab then
+  // only fades in instead of sliding in from the side.
+  const tabEntryOverrideRef = useRef<string | null>(null);
   if (activeTab !== prevActiveTab) {
-    setTabSlideClass(TAB_ORDER.indexOf(activeTab) >= TAB_ORDER.indexOf(prevActiveTab) ? "tab-slide-in-right" : "tab-slide-in-left");
+    setTabSlideClass(
+      tabEntryOverrideRef.current ??
+        (TAB_ORDER.indexOf(activeTab) >= TAB_ORDER.indexOf(prevActiveTab) ? "tab-slide-in-right" : "tab-slide-in-left"),
+    );
+    tabEntryOverrideRef.current = null;
+    if (exploreFromTrend && !(prevActiveTab === "home" && activeTab === "explore")) {
+      setExploreFromTrend(false);
+      if (prevActiveTab === "explore" && activeTab === "home") {
+        setTrendMode("open");
+        setTrendUnfolding(true);
+      }
+    }
     setPrevActiveTab(activeTab);
     if (!heroReturning) {
       setHeroReturning(true);
@@ -304,6 +326,10 @@ export function MobileAppShell() {
   const [recentlyViewedTripIds, setRecentlyViewedTripIds] = useState<string[]>([]);
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [account, setAccount] = useState<GoogleAccount | null>(null);
+  // The name and picture the person chose for the app (else their Google ones), their handle and follower numbers;
+  // from the server, so null without a database or before the account is linked.
+  const [ownProfile, setOwnProfile] = useState<OwnProfile | null>(null);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
 
   const [exploreQuery, setExploreQuery] = useState("");
@@ -519,6 +545,42 @@ export function MobileAppShell() {
 
   // Everyone's public courses and the real like / save / comment numbers (read again on each visit to explore).
   const community = useCommunity({ linked: accountLinked, refreshKey: activeTab === "explore" });
+  useEffect(() => {
+    if (!accountLinked) {
+      return;
+    }
+    let cancelled = false;
+    void fetch("/api/me/profile", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.profile) setOwnProfile(data.profile);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [accountLinked]);
+  // Back from explore through the sheet: the sheet mounts open (wearing explore's face) and folds itself down to peek,
+  // the photos flying back into the row (the opening played backwards). The flag only lasts until that is done.
+  useEffect(() => {
+    if (!trendUnfolding) {
+      return;
+    }
+    // Keep explore's ranking for the sheet from now on (the sheet already shows it while folding, see its `sort`).
+    const kept = exploreSort === "live" || exploreSort === "weekly" || exploreSort === "following" ? exploreSort : null;
+    const timer = window.setTimeout(() => {
+      if (kept) setTrendSort(kept);
+      setTrendUnfolding(false);
+    }, 900);
+    return () => window.clearTimeout(timer);
+    // Only when the fold starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trendUnfolding]);
+
+  // What the app shows as "me": the chosen name and picture when there are any.
+  const displayAccount = account
+    ? { ...account, name: ownProfile?.displayName || account.name, picture: ownProfile?.picture ?? account.picture }
+    : null;
   const [commentError, setCommentError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -561,6 +623,7 @@ export function MobileAppShell() {
       }
       setAccount(data.account);
       setIsSignedIn(true);
+      if (data.profile) setOwnProfile(data.profile);
     } catch {
       setSignInError(t("googleSignInFailed"));
     }
@@ -570,6 +633,7 @@ export function MobileAppShell() {
     if (isSignedIn) {
       setIsSignedIn(false);
       setAccount(null);
+      setOwnProfile(null);
       setSignInError(null);
       void signOutOfServer();
       return;
@@ -1138,6 +1202,7 @@ export function MobileAppShell() {
         { value: "live", label: morphLabel(t("rankingLive"), t("rankingLiveShort")) },
         { value: "all", label: t("exploreSortAll") },
         { value: "weekly", label: morphLabel(t("rankingWeekly"), t("rankingWeeklyShort")) },
+        ...(community.enabled && accountLinked ? [{ value: "following" as const, label: t("exploreSortFollowing") }] : []),
       ]}
       value={exploreSort}
     />
@@ -1185,6 +1250,13 @@ export function MobileAppShell() {
       });
     }
 
+    if (exploreSort === "following") {
+      // People the viewer follows, newest course first.
+      const followed = new Set(community.followingHandles);
+      return matching
+        .filter((trip) => followed.has(trip.authorHandle))
+        .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id));
+    }
     if (exploreSort === "live") {
       return [...matching].sort(
         (a, b) => b.likes + b.saved + b.comments - (a.likes + a.saved + a.comments),
@@ -1212,7 +1284,7 @@ export function MobileAppShell() {
         return b.score - a.score || b.trip.publishedAt.localeCompare(a.trip.publishedAt);
       })
       .map((entry) => entry.trip);
-  }, [allTrips, normalizedExploreQuery, aiSearchIds, exploreSort, tasteSnapshot]);
+  }, [allTrips, normalizedExploreQuery, aiSearchIds, exploreSort, tasteSnapshot, community.followingHandles]);
 
   // Best-effort current position, used as the default anchor whenever a search doesn't
   // name its own area — never blocks the search on a slow/denied permission prompt.
@@ -2000,7 +2072,7 @@ export function MobileAppShell() {
       title: input.title,
       description: input.description,
       authorHandle: "you",
-      authorName: account?.name ?? t("travelerName"),
+      authorName: displayAccount?.name ?? t("travelerName"),
       visibility: input.visibility,
       placeIds: chainIds,
       coverPlaceId: input.coverPlaceId,
@@ -2088,7 +2160,7 @@ export function MobileAppShell() {
 
     const comment: TripComment = {
       id: `comment-${Date.now()}`,
-      authorName: account?.name ?? t("travelerName"),
+      authorName: displayAccount?.name ?? t("travelerName"),
       text: trimmed,
     };
 
@@ -2217,6 +2289,7 @@ export function MobileAppShell() {
   }, [activeTab, openTripId, isMapOpen, exploreSort, exploreQuery, hasResult, submittedPrompt, chainIds, pinnedKey, recommendReason, courseTitle, isAiCourse, usedAI, courseNotices, radiusKm, courseAnchor, courseAreaFilter]);
 
   useHistoryLayers([
+    { open: isEditingProfile, close: () => setIsEditingProfile(false) },
     { open: isMenuOpen, close: () => setIsMenuOpen(false) },
     { open: viewingAuthorHandle !== null, close: () => setViewingAuthorHandle(null) },
     { open: openTripId !== null, close: () => setOpenTripId(null) },
@@ -2293,14 +2366,15 @@ export function MobileAppShell() {
   );
 
   return (
-    <MyPictureContext.Provider value={account?.picture ?? null}>
+    <MyPictureContext.Provider value={displayAccount?.picture ?? null}>
     <main className="h-[var(--app-vh,100svh)] bg-[#edf2f7] text-foreground">
       <section className="relative mx-auto flex h-[var(--app-vh,100svh)] w-full max-w-[430px] flex-col overflow-hidden bg-background shadow-panel [padding-top:env(safe-area-inset-top)] sm:max-h-[900px]" ref={frameRef}>
         <IntroSplash contained />
         <SideMenu
-          account={isSignedIn && account ? { name: account.name, picture: account.picture } : null}
+          account={isSignedIn && displayAccount ? { name: displayAccount.name, picture: displayAccount.picture } : null}
           onClose={() => setIsMenuOpen(false)}
           onExplore={() => setActiveTab("explore")}
+          onOpenMap={(from) => openMap(from)}
           onProfile={() => setActiveTab("profile")}
           onTutorial={startTour}
           open={isMenuOpen}
@@ -2474,22 +2548,6 @@ export function MobileAppShell() {
                   </div>
                 </div>
 
-                <button
-                  className="ios-glass hero-rise hero-dock absolute inset-x-0 z-10 mx-auto flex h-12 w-fit items-center gap-2.5 rounded-full pl-6 pr-2 text-base font-bold [--rise:480ms] [bottom:calc(2.5rem+env(safe-area-inset-bottom))]"
-                  data-tour="quick-browse"
-                  onClick={(event) => openMap(event.currentTarget)}
-                  style={{ color: "var(--success)" }}
-                  type="button"
-                >
-                  {t("quickBrowse")}
-                  {/* The same --success lime as the label, with a white arrow. */}
-                  <span className="grid h-8 w-8 place-items-center rounded-full bg-success text-white" data-morph>
-                    <MapSearchIcon className="h-[1.125rem] w-[1.125rem]" />
-                  </span>
-                </button>
-
-                {/* Terms and privacy policy under the explore button (Google asks for them on the home page). They stay put and fade out while the keyboard is up. */}
-                <LegalLinks className="hero-rise hero-legal absolute inset-x-0 z-10 [--rise:600ms] [bottom:calc(0.75rem+env(safe-area-inset-bottom))]" />
               </div>
             ) : (
               <div className={cn(tabSlideClass, "relative flex min-h-full flex-col px-5 pb-24 pt-5")}>
@@ -3033,9 +3091,9 @@ export function MobileAppShell() {
                 key={exploreSort}
               >
                 <TripFeedList
-                  emptyLabel={t("exploreEmpty")}
+                  emptyLabel={exploreSort === "following" ? t("followingFeedEmpty") : t("exploreEmpty")}
                   likedIds={likedIds}
-                  mode={exploreSort === "all" ? "explore" : "ranking"}
+                  mode={exploreSort === "all" || exploreSort === "following" ? "explore" : "ranking"}
                   onOpenTrip={viewTrip}
                   onToggleLike={toggleLike}
                   onToggleSave={toggleSave}
@@ -3050,7 +3108,9 @@ export function MobileAppShell() {
           {activeTab === "profile" && (
             <div className={cn(tabSlideClass, "pt-[3.5rem]")}>
               <ProfileTab
-                account={account}
+                account={displayAccount}
+                followCounts={ownProfile ? { followers: ownProfile.followers, following: ownProfile.following } : null}
+                onEditProfile={ownProfile ? () => setIsEditingProfile(true) : undefined}
                 bookmarkedPlaces={bookmarkedPlaces}
                 googleEnabled={Boolean(GOOGLE_CLIENT_ID)}
                 isSignedIn={isSignedIn}
@@ -3084,12 +3144,45 @@ export function MobileAppShell() {
               "absolute left-4 z-20 grid h-11 w-11 place-items-center text-primary [--rise:200ms] [top:calc(0.75rem+env(safe-area-inset-top))]",
               !heroReturning && "hero-rise",
             )}
+            data-map-home-anchor
             data-tour="menu-button"
             onClick={() => setIsMenuOpen(true)}
             type="button"
           >
             <MenuIcon className="h-[1.375rem] w-[1.375rem]" />
           </button>
+        )}
+        {activeTab === "home" && !hasResult && !isGenerating && (
+          <HomeTrendSheet
+            enterDelayMs={trendUnfolding ? null : heroReturning ? 120 : heroBaseDelay + 750}
+            unfoldOnMount={trendUnfolding}
+            sort={
+              // On the way back, whatever ranking explore ended on is what the sheet folds into (전체 has no row of its own).
+              trendUnfolding && (exploreSort === "live" || exploreSort === "weekly" || exploreSort === "following") ? exploreSort : trendSort
+            }
+            onSortChange={setTrendSort}
+            explorePreviewTabs={exploreTabs}
+            followingHandles={community.followingHandles}
+            hidden={isHeroSearchFocused}
+            likedIds={likedIds}
+            mode={trendMode}
+            onExpand={(sort) => {
+              // The sheet has grown over the screen wearing the explore screen's face (same tabs, same cards, same
+              // order): the real explore tab takes its place without any motion of its own. One screen, not two.
+              tabEntryOverrideRef.current = "";
+              setExploreSort(sort);
+              setExploreFromTrend(true);
+              setActiveTab("explore");
+              setTrendMode("peek");
+            }}
+            onModeChange={setTrendMode}
+            onOpenTrip={viewTrip}
+            onToggleLike={toggleLike}
+            onToggleSave={toggleSave}
+            savedIds={savedIds}
+            showFollowing={community.enabled && accountLinked}
+            trips={allTrips}
+          />
         )}
         {(activeTab !== "home" || hasResult || isGenerating) && (
           <>
@@ -3353,9 +3446,23 @@ export function MobileAppShell() {
           />
         )}
 
+        {isEditingProfile && ownProfile && (
+          <ProfileEditSheet
+            googlePicture={account?.picture || null}
+            onClose={() => setIsEditingProfile(false)}
+            onSaved={(profile) => {
+              setOwnProfile(profile);
+              setIsEditingProfile(false);
+            }}
+            profile={ownProfile}
+          />
+        )}
+
         {viewingAuthorHandle && (
           <CreatorProfileSheet
             authorHandle={viewingAuthorHandle}
+            canFollow={community.enabled && accountLinked}
+            onFollowChanged={community.setFollowing}
             authorName={
               allTrips.find((trip) => trip.authorHandle === viewingAuthorHandle)?.authorName ??
               viewingAuthorHandle

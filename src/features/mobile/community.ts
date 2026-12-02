@@ -10,9 +10,9 @@ import type { FeedTrip, TripComment } from "@/features/mobile/mobile-data";
 
 export type CourseStats = { likes: number; saves: number; comments: number; weekly: number };
 
-type Feed = { enabled: boolean; trips: FeedTrip[]; stats: Record<string, CourseStats> };
+type Feed = { enabled: boolean; trips: FeedTrip[]; stats: Record<string, CourseStats>; followingHandles: string[] };
 
-const EMPTY_FEED: Feed = { enabled: false, trips: [], stats: {} };
+const EMPTY_FEED: Feed = { enabled: false, trips: [], stats: {}, followingHandles: [] };
 
 // Real numbers on a course. Likes and saves from the server leave out the viewer's own: the list adds
 // those from the device (`likes + (isLiked ? 1 : 0)`), so a tap shows at once.
@@ -40,7 +40,12 @@ export function useCommunity({ linked, refreshKey }: { linked: boolean; refreshK
         const response = await fetch("/api/feed", { cache: "no-store", signal: controller.signal });
         const data = await response.json();
         if (data && typeof data === "object" && data.enabled) {
-          setFeed({ enabled: true, trips: Array.isArray(data.trips) ? data.trips : [], stats: data.stats ?? {} });
+          setFeed({
+            enabled: true,
+            trips: Array.isArray(data.trips) ? data.trips : [],
+            stats: data.stats ?? {},
+            followingHandles: Array.isArray(data.followingHandles) ? data.followingHandles : [],
+          });
         }
       } catch {
         // offline or no database: keep what we have
@@ -108,5 +113,15 @@ export function useCommunity({ linked, refreshKey }: { linked: boolean; refreshK
     [setCourseComments],
   );
 
-  return { ...feed, comments, loadComments, postComment, deleteComment };
+  // A follow or unfollow made on a profile screen shows in the "팔로잉" filter at once.
+  const setFollowing = useCallback((handle: string, isFollowing: boolean) => {
+    setFeed((current) => ({
+      ...current,
+      followingHandles: isFollowing
+        ? [...new Set([...current.followingHandles, handle])]
+        : current.followingHandles.filter((entry) => entry !== handle),
+    }));
+  }, []);
+
+  return { ...feed, comments, loadComments, postComment, deleteComment, setFollowing };
 }

@@ -10,12 +10,14 @@ type SlidingTabsProps<T extends string> = {
   onChange: (value: T) => void;
   // Stretch to the full row with equal-width options (icon tab bars) instead of hugging the labels.
   fullWidth?: boolean;
+  // "sm": the same control, smaller (the first screen's 탐색 sheet).
+  size?: "md" | "sm";
 };
 
 // A pill-shaped segmented control whose highlight glides from the old choice to the new one
 // instead of jumping. The highlight is positioned by measuring the selected button and is
 // moved straight through its style (no React state), so it stays in step with layout.
-export function SlidingTabs<T extends string>({ fullWidth = false, onChange, options, value }: SlidingTabsProps<T>) {
+export function SlidingTabs<T extends string>({ fullWidth = false, onChange, options, size = "md", value }: SlidingTabsProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const buttonRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
@@ -85,7 +87,10 @@ export function SlidingTabs<T extends string>({ fullWidth = false, onChange, opt
   return (
     <div
       className={cn(
-        "ios-glass relative flex gap-1 rounded-full p-1 text-[0.9375rem] font-extrabold",
+        "relative flex gap-1 rounded-full p-1 font-extrabold",
+        // Small (inside a sheet, which is already a reading surface): a plain tinted track, no glass. Glass over glass
+        // blurred and washed the labels out.
+        size === "sm" ? "bg-black/[0.06] text-[0.8125rem] dark:bg-white/10" : "ios-glass text-[0.9375rem]",
         fullWidth ? "w-full" : "shrink-0",
       )}
       ref={containerRef}
@@ -100,7 +105,8 @@ export function SlidingTabs<T extends string>({ fullWidth = false, onChange, opt
         <button
           aria-selected={option.value === value}
           className={cn(
-            "relative z-10 flex items-center justify-center whitespace-nowrap rounded-full py-2.5 transition-colors duration-200",
+            "relative z-10 flex items-center justify-center whitespace-nowrap rounded-full transition-colors duration-200",
+            size === "sm" ? "py-1.5" : "py-2.5",
             fullWidth ? "flex-1" : "px-4",
             option.value === value ? "text-white" : "text-muted-strong hover:text-primary",
           )}

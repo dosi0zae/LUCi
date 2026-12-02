@@ -35,3 +35,43 @@ export async function fileToCoverDataUrl(file: File): Promise<string> {
     URL.revokeObjectURL(objectUrl);
   }
 }
+
+// A profile picture: the middle square of the photo, 256 × 256 JPEG (about 15-30 KB), sent to the server as a data URL.
+const AVATAR_PX = 256;
+
+export async function fileToAvatarDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("not an image");
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error("the photo could not be read"));
+      element.src = objectUrl;
+    });
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = AVATAR_PX;
+    canvas.height = AVATAR_PX;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("no canvas");
+    }
+    context.drawImage(
+      image,
+      (image.naturalWidth - side) / 2,
+      (image.naturalHeight - side) / 2,
+      side,
+      side,
+      0,
+      0,
+      AVATAR_PX,
+      AVATAR_PX,
+    );
+    return canvas.toDataURL("image/jpeg", 0.8);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}

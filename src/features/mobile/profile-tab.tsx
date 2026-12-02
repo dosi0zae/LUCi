@@ -35,6 +35,9 @@ type ProfileTabProps = {
   onSelectPlace: (id: string) => void;
   onToggleLike: (id: string) => void;
   onToggleSave: (id: string) => void;
+  // With an account the server knows: real follower numbers and a way to change the name and picture.
+  followCounts?: { followers: number; following: number } | null;
+  onEditProfile?: () => void;
 };
 
 type ProfileSubTab = "mine" | "saved" | "liked" | "recent" | "settings";
@@ -158,6 +161,8 @@ function LanguageSwitcher() {
 export function ProfileTab({
   account,
   bookmarkedPlaces,
+  followCounts,
+  onEditProfile,
   googleEnabled,
   isSignedIn,
   likedIds,
@@ -281,12 +286,29 @@ export function ProfileTab({
           {t("signOut")}
         </Button>
       </div>
+      {onEditProfile && (
+        <button
+          className="ios-btn mt-4 h-10 w-full rounded-full text-sm font-extrabold text-muted-strong transition active:scale-[0.98]"
+          onClick={onEditProfile}
+          type="button"
+        >
+          {t("editProfile")}
+        </button>
+      )}
 
       <div className="mt-5 grid grid-cols-3 gap-3">
         {[
-          { label: t("tabMine"), value: myTrips.length, onClick: () => selectSubTab("mine") },
-          { label: t("statSaved"), value: savedCount, onClick: () => selectSubTab("saved") },
-          { label: t("statLiked"), value: likedTrips.length, onClick: () => selectSubTab("liked") },
+          ...(followCounts
+            ? [
+                { label: t("tabMine"), value: myTrips.length, onClick: () => selectSubTab("mine") },
+                { label: t("statFollowers"), value: followCounts.followers, onClick: undefined },
+                { label: t("statFollowing"), value: followCounts.following, onClick: undefined },
+              ]
+            : [
+                { label: t("tabMine"), value: myTrips.length, onClick: () => selectSubTab("mine") },
+                { label: t("statSaved"), value: savedCount, onClick: () => selectSubTab("saved") },
+                { label: t("statLiked"), value: likedTrips.length, onClick: () => selectSubTab("liked") },
+              ]),
         ].map(({ label, onClick, value }) => (
           <button
             className="ios-row px-2 py-3.5 text-center transition active:scale-[0.97]"

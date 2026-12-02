@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isDbConfigured, query } from "@/lib/server/db";
+import { AVATAR_MAX_CHARS, NICKNAME_MAX, readOwnProfile } from "@/lib/server/profiles";
+import { readSession } from "@/lib/server/session";
+
+// The signed-in person's own profile. GET: name, picture, handle, follower numbers.
+// PUT { displayName?, avatarImage? }: displayName "" goes back to the Google name; avatarImage null goes back to the
+// Google photo, a JPEG/PNG/WebP data URL (the app makes 256 px) sets an own picture.
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest) {
+  const userId = isDbConfigured() ? readSession(request) : null;
+  if (!userId) {
+    return NextResponse.json({ error: "not_signed_in" }, { status: 401 });
+  }
+  try {
+    const profile = await readOwnProfile(userId);
+    return profile ? NextResponse.json({ profile }) : NextResponse.json({ error: "not_found" }, { status: 404 });
+  } catch {
+    return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  const userId = isDbConfigured() ? readSession(request) : null;
+  if (!userId) {
+    return NextResponse.json({ error: "not_signed_in" }, { status: 401 });
+  }
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+  }
+
+  try {
+    if ("displayName" in body) {
+      const name = typeof body.displayName === "string" ? body.displayName.replace(/\s+/g, " ").trim() : "";
+      if (name.length > NICKNAME_MAX || /[<>]/.test(name)) {
+        return NextResponse.json({ error: "invalid_name" }, { status: 400 });
+      }
+      await query("update profiles set display_name = $2 where id = $1", [userId, name || null]);
+    }
+    if ("avatarImage" in body) {
+      const image = body.avatarImage;
+      if (image === null) {
+        await query("update profiles set avatar_image = null, avatar_updated_at = now() where id = $1", [userId]);
+      } else if (
+        typeof image === "string" &&
+        /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) &&
+        image.length <= AVATAR_MAX_CHARS
+      ) {
+        await query("update profiles set avatar_image = $2, avatar_updated_at = now() where id = $1", [userId, image]);
+      } else {
+        return NextResponse.json({ error: "invalid_image" }, { status: 400 });
+      }
+    }
+    return NextResponse.json({ profile: await readOwnProfile(userId) });
+  } catch {
+    return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  }
+}

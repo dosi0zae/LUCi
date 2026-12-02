@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isDbConfigured, query } from "@/lib/server/db";
+import { ensureHandle, readOwnProfile, type OwnProfile } from "@/lib/server/profiles";
 import { isSessionConfigured, setSessionCookie } from "@/lib/server/session";
 
 // Checks a Google access token (what the sign-in popup returns) and answers with the account's public
@@ -86,21 +87,25 @@ export async function POST(request: NextRequest) {
   // With the database configured, the account gets a profile row and a session cookie, so likes,
   // saves, bookmarks and courses can follow the person across devices. The email is not stored.
   let profileId: string | null = null;
+  let profile: OwnProfile | null = null;
   if (isDbConfigured() && isSessionConfigured()) {
     try {
-      const [profile] = await query<{ id: string }>(
+      const [row] = await query<{ id: string }>(
         `insert into profiles (google_sub, name, picture) values ($1, $2, $3)
          on conflict (google_sub) do update set name = excluded.name, picture = excluded.picture, last_seen_at = now()
          returning id`,
         [account.sub, account.name.slice(0, 80), account.picture.slice(0, 500) || null],
       );
-      profileId = profile.id;
+      profileId = row.id;
+      await ensureHandle(row.id);
+      profile = await readOwnProfile(row.id);
     } catch {
       // Database down: sign-in still works, the person's data simply stays on the device for now.
     }
   }
 
-  const response = NextResponse.json({ account, synced: profileId !== null });
+  // `profile`: the name and picture the person chose for the app (else their Google ones), and their public handle.
+  const response = NextResponse.json({ account, synced: profileId !== null, profile });
   if (profileId) {
     setSessionCookie(response, profileId);
   }

@@ -21,9 +21,15 @@ const TOUR_STEPS: TourStep[] = [
     tab: "home",
   },
   {
-    target: "quick-browse",
+    target: "trend-sheet",
     titleKey: "tourStep2Title",
     descriptionKey: "tourStep2Desc",
+    tab: "home",
+  },
+  {
+    target: "menu-button",
+    titleKey: "tourStep3Title",
+    descriptionKey: "tourStep3Desc",
     tab: "home",
   },
 ];

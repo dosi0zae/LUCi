@@ -188,7 +188,9 @@ export function PlaceMapScreen({ chainPlaces, diningVersion, onAddPlace, onRemov
     if (isClosing) {
       return;
     }
-    const button = document.querySelector<HTMLElement>("[data-map-button]");
+    // On the first screen (no course yet) the map came from the side menu, which is closed by now: draw back into the
+    // menu button that opens it.
+    const button = document.querySelector<HTMLElement>("[data-map-button]") ?? document.querySelector<HTMLElement>("[data-map-home-anchor]");
     const frame = rootRef.current?.getBoundingClientRect();
     if (button && frame) {
       const rect = button.getBoundingClientRect();
