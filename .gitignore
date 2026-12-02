@@ -49,3 +49,4 @@ next-env.d.ts
 # Project documents kept beside the code (not part of the app)
 /00.*/
 /.claude/history/
+/backups/
