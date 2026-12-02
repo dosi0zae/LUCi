@@ -226,6 +226,8 @@ export function PlaceMapScreen({ chainPlaces, diningVersion, onAddPlace, onRemov
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mapMoved, setMapMoved] = useState(false);
+  // True once the person has searched or dragged the map: the position found on open must not pull the map away then.
+  const mapMovedRef = useRef(false);
   const [dataVersion, setDataVersion] = useState(0);
 
   const chainIds = useMemo(() => new Set(chainPlaces.map((place) => place.id)), [chainPlaces]);
@@ -294,7 +296,8 @@ export function PlaceMapScreen({ chainPlaces, diningVersion, onAddPlace, onRemov
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appKey]);
 
-  // Move to the searched spot.
+  // Move to the searched spot (or the person's position): glide over to it, then zoom in on it, so the move reads as
+  // travelling there rather than a jump. Under reduced motion it simply jumps.
   useEffect(() => {
     const maps = mapsRef.current;
     const map = mapRef.current;
@@ -302,9 +305,46 @@ export function PlaceMapScreen({ chainPlaces, diningVersion, onAddPlace, onRemov
       return;
     }
     map.relayout();
-    map.setCenter(new maps.LatLng(origin.lat, origin.lng));
-    map.setLevel(4);
+    const target = new maps.LatLng(origin.lat, origin.lng);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      map.setCenter(target);
+      map.setLevel(4);
+      return;
+    }
+    map.panTo(target);
+    if (map.getLevel() === 4) {
+      return;
+    }
+    const timer = window.setTimeout(() => map.setLevel(4, { animate: { duration: 450 }, anchor: target }), 380);
+    return () => window.clearTimeout(timer);
   }, [origin, status]);
+
+  useEffect(() => {
+    mapMovedRef.current = mapMoved || origin !== null;
+  }, [mapMoved, origin]);
+
+  // Opened without a course: start where the person is (if the browser may tell us), not on the middle of Seoul.
+  const locatedOnOpenRef = useRef(false);
+  useEffect(() => {
+    if (status !== "ready" || locatedOnOpenRef.current || chainPlaces.length > 0 || !navigator.geolocation) {
+      return;
+    }
+    locatedOnOpenRef.current = true;
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        // Not if the person has already searched or moved the map meanwhile.
+        if (!mapMovedRef.current) {
+          void goTo({ lat: position.coords.latitude, lng: position.coords.longitude }, null);
+        }
+      },
+      () => {
+        // No position: the map stays on Seoul; the locate button still explains why when pressed.
+      },
+      { timeout: 6000, maximumAge: 120_000 },
+    );
+    // Once, when the map is ready.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
 
   // Opened on a course: the map shows all of it, then widens to take in what is around it once that is known (so the
   // pins around the course are on screen, not just beyond the edge). Left alone once the map has been dragged.

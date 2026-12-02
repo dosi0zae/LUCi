@@ -109,6 +109,7 @@ import { TripFeedList } from "@/features/mobile/trip-feed-list";
 import { ProfileTab } from "@/features/mobile/profile-tab";
 import { signOutOfServer, useAccountSync } from "@/features/mobile/account-sync";
 import { useCommunity, withStats } from "@/features/mobile/community";
+import { readView, writeView } from "@/features/mobile/view-restore";
 
 // There's no bottom tab bar: home is the base screen, explore opens from a floating
 // button on it, and profile from the avatar in its top-right corner. Ranking lives inside
@@ -209,9 +210,15 @@ export function MobileAppShell() {
   // an effect would only update it one render too late for that node's entrance class.
   const [prevActiveTab, setPrevActiveTab] = useState<TabId>(activeTab);
   const [tabSlideClass, setTabSlideClass] = useState("tab-slide-in-right");
+  // Once the person has left the first screen, coming back to it shows it at once: the staggered rise (logo, then
+  // title, subtitle, search box, buttons) plays only on the first visit, or the return looks like it is lagging.
+  const [heroReturning, setHeroReturning] = useState(false);
   if (activeTab !== prevActiveTab) {
     setTabSlideClass(TAB_ORDER.indexOf(activeTab) >= TAB_ORDER.indexOf(prevActiveTab) ? "tab-slide-in-right" : "tab-slide-in-left");
     setPrevActiveTab(activeTab);
+    if (!heroReturning) {
+      setHeroReturning(true);
+    }
   }
 
   const [prompt, setPrompt] = useState("");
@@ -309,6 +316,10 @@ export function MobileAppShell() {
   const [exploreSlideClass, setExploreSlideClass] = useState<string | null>(null);
 
   const hasResult = submittedPrompt.length > 0;
+  // A course shown counts as having left the first screen too (see heroReturning).
+  if (hasResult && !heroReturning) {
+    setHeroReturning(true);
+  }
   const [exampleIndex, setExampleIndex] = useState(0);
 
   useEffect(() => {
@@ -451,6 +462,7 @@ export function MobileAppShell() {
   }
 
   const hasLoadedProfileRef = useRef(false);
+  const startedFromLinkRef = useRef(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
 
   useEffect(() => {
@@ -814,6 +826,7 @@ export function MobileAppShell() {
     if (!decoded) {
       return;
     }
+    startedFromLinkRef.current = true;
 
     // t() still holds the default language here (the saved one is applied after this effect), so the texts come
     // straight from the language this device will show.
@@ -846,6 +859,37 @@ export function MobileAppShell() {
     setOpenTripId(sharedTrip.id);
     /* eslint-enable react-hooks/set-state-in-effect */
     window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
+  // After a refresh, come back to the screen the person was on (view-restore.ts). A shared link opened on this load wins.
+  const viewRestoredRef = useRef(false);
+  useEffect(() => {
+    const view = startedFromLinkRef.current ? null : readView();
+    viewRestoredRef.current = true;
+    if (!view) {
+      return;
+    }
+    if (view.course && view.course.chainIds.length > 0) {
+      const course = view.course;
+      setSubmittedPrompt(course.submittedPrompt);
+      setChainIds(course.chainIds);
+      setPinnedIds(new Set(course.pinnedIds ?? []));
+      setRecommendReason(course.recommendReason ?? null);
+      setCourseTitle(course.courseTitle ?? null);
+      setIsAiCourse(Boolean(course.isAiCourse));
+      setUsedAI(Boolean(course.usedAI));
+      setCourseNotices(Array.isArray(course.courseNotices) ? course.courseNotices : []);
+      if ((RADIUS_STEPS_KM as readonly number[]).includes(course.radiusKm)) {
+        setRadiusKm(course.radiusKm as (typeof RADIUS_STEPS_KM)[number]);
+      }
+      setCourseAnchor(course.courseAnchor ?? null);
+      setCourseAreaFilter(course.courseAreaFilter ?? null);
+    }
+    setActiveTab(view.activeTab);
+    setExploreSort(view.exploreSort ?? "all");
+    setExploreQuery(view.exploreQuery ?? "");
+    if (view.openTripId) setOpenTripId(view.openTripId);
+    if (view.isMapOpen) setIsMapOpen(true);
   }, []);
   // Restaurants/cafés/bars around the course also load on their own: a sights course has no
   // dining stop to pull a district in, yet "다른 장소" should still offer them.
@@ -2138,6 +2182,40 @@ export function MobileAppShell() {
 
   // The browser's Back button steps out of the topmost open screen (topmost first) instead of
   // leaving the site: explore/profile → the first screen, a trip or place sheet → what was under it.
+  // Keep what is on screen for a refresh (see the restore effect above and view-restore.ts).
+  const pinnedKey = [...pinnedIds].join(",");
+  useEffect(() => {
+    if (!viewRestoredRef.current) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      writeView({
+        activeTab,
+        openTripId,
+        isMapOpen,
+        exploreSort,
+        exploreQuery,
+        course:
+          hasResult && chainIds.length > 0
+            ? {
+                submittedPrompt,
+                chainIds,
+                pinnedIds: pinnedKey ? pinnedKey.split(",") : [],
+                recommendReason,
+                courseTitle,
+                isAiCourse,
+                usedAI,
+                courseNotices,
+                radiusKm,
+                courseAnchor,
+                courseAreaFilter,
+              }
+            : null,
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, openTripId, isMapOpen, exploreSort, exploreQuery, hasResult, submittedPrompt, chainIds, pinnedKey, recommendReason, courseTitle, isAiCourse, usedAI, courseNotices, radiusKm, courseAnchor, courseAreaFilter]);
+
   useHistoryLayers([
     { open: isMenuOpen, close: () => setIsMenuOpen(false) },
     { open: viewingAuthorHandle !== null, close: () => setViewingAuthorHandle(null) },
@@ -2265,6 +2343,7 @@ export function MobileAppShell() {
               <div
                 className={cn(tabSlideClass, "hero-root relative min-h-full")}
                 data-focus={isHeroSearchFocused}
+                data-returning={heroReturning}
                 // The glow blobs lean toward the finger (each by its own depth, see .hero-blob).
                 onPointerMove={(event) => {
                   const box = event.currentTarget.getBoundingClientRect();
@@ -3001,7 +3080,10 @@ export function MobileAppShell() {
             aria-expanded={isMenuOpen}
             aria-label={t("menuOpenAria")}
             // Just the icon, in the brand blue: no circle behind it (the tap area is still 44 px).
-            className="hero-rise absolute left-4 z-20 grid h-11 w-11 place-items-center text-primary [--rise:200ms] [top:calc(0.75rem+env(safe-area-inset-top))]"
+            className={cn(
+              "absolute left-4 z-20 grid h-11 w-11 place-items-center text-primary [--rise:200ms] [top:calc(0.75rem+env(safe-area-inset-top))]",
+              !heroReturning && "hero-rise",
+            )}
             data-tour="menu-button"
             onClick={() => setIsMenuOpen(true)}
             type="button"
@@ -3158,6 +3240,10 @@ export function MobileAppShell() {
             onViewCourse={() => {
               setActiveTab("home");
               setIsMapOpen(false);
+              // Land on the course itself (its stops), not on the top of the home screen above it.
+              window.setTimeout(() => {
+                chainListRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+              }, 80);
             }}
             revealFrom={mapReveal}
           />

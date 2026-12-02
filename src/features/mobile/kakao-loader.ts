@@ -7,11 +7,12 @@ export type KakaoMap = {
   addControl(control: KakaoControl, position: number): void;
   getCenter(): KakaoLatLng;
   getLevel(): number;
+  panTo(latlng: KakaoLatLng): void;
   relayout(): void;
   setBounds(bounds: KakaoLatLngBounds, padding?: number): void;
   setCenter(latlng: KakaoLatLng): void;
   setDraggable(draggable: boolean): void;
-  setLevel(level: number): void;
+  setLevel(level: number, options?: { animate?: boolean | { duration: number }; anchor?: KakaoLatLng }): void;
   setZoomable(zoomable: boolean): void;
 };
 

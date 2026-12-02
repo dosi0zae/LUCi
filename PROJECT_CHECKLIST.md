@@ -1923,7 +1923,7 @@ Speed of `/api/recommend` (same day; each step is now timed and logged as `[reco
 
 ### Mobile Phase DA: Database (Supabase, Seoul) and Account Sync (2026-12-02)
 
-Status: Phase 1 complete locally; live once the four environment variables are added in Vercel
+Status: Complete and live (the four environment variables were added in Vercel on 2026-12-02; trip-chain.com /api/feed answers enabled, the keep-alive cron is Active)
 
 Why: reviews and a real community need one shared store; until now everything lived only in each phone's localStorage.
 
@@ -1960,3 +1960,20 @@ Verification:
 - Passed: `tsc --noEmit`, `pnpm lint` (0 errors).
 - Browser (signed in, localhost): TEST tags on the sample cards; the earlier like and save show as 1 on their cards, everything else 0; a comment posted on a sample course appeared with "삭제", reached the `comments` table, and "삭제" marked it deleted (the test row was removed afterwards). Fresh tab: no console errors.
 - API with temporary rows (removed afterwards): another person's public course appears in the feed with author name, hashed handle and a cover URL that serves `image/jpeg` with cache headers; a private course and its cover stay hidden (404); a signed-out comment POST gets 401; signed-out numbers include everyone's likes.
+
+### Mobile Phase DC: Alpha Feedback Fixes (short links, refresh, map, first-screen return) (2026-12-02)
+
+Status: Complete locally
+
+- [x] Short share links: `POST /api/share` stores the stops, title, language and map-found places in a new `share_links` table and answers an 8-character code derived from the course (the same course always gives the same code); `/s/<code>` redirects to the full course address, so chat-app previews still work (they follow the redirect). The course screen asks for the short link as soon as the share menu opens (the share call itself stays inside the tap) and falls back to the long link when the server cannot make one. Example length: `https://trip-chain.com/s/QLAK1Xj5` instead of several hundred characters.
+- [x] A refresh keeps the screen: `view-restore.ts` keeps the open tab, the open course, the map screen, the explore sort/search and the current course (stops, pins, request, title, introduction, notes, radius, anchor) in `sessionStorage` (this tab only, gone when the tab closes, ignored after 6 hours); it is restored on start-up unless a shared link was opened.
+- [x] Map screen: "코스 보기" now scrolls to the course's stops (centred) instead of leaving the person at the top of the home screen. A real return to the first screen could not be reproduced from the map (opened from the first screen or from the course).
+- [x] Map screen: opened without a course, it asks for the position and glides to it, then zooms in (also used for search results: pan, then an animated zoom to level 4); no position → stays on Seoul; a search or drag before the position arrives wins. Reduced motion → jumps.
+- [x] Coming back to the first screen (from the profile, explore or a course) no longer replays the staggered entrance (logo, then title, subtitle, search, buttons each 0.1 s later), which looked like lag; it plays only on the first visit.
+
+Verification:
+
+- Passed: `tsc --noEmit`, `pnpm lint` (0 errors).
+- API: a short link is created, the same course gives the same code, `/s/<code>` redirects (307) to the full course address with the title intact, an unknown code goes to `/mobile`; test rows removed. In the browser the share menu fetched a code and "링크 복사" copied the short link, which resolves to the course.
+- Browser (375 px): a course made from the map and a course opened on top of explore both came back after a reload; a map search glides and ends centred at level 4; returning from the profile shows every first-screen element at full opacity within 0.12 s. Fresh tab: no console errors.
+- Not checked: the glide to the real current position (location is blocked in the test browser) and anything on a real phone.

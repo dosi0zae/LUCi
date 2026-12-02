@@ -19,7 +19,7 @@ import { BrandTile, type BrandTileName } from "@/features/mobile/brand-icons";
 import { categoryText } from "@/features/mobile/custom-places";
 import { ConstellationCard } from "@/features/mobile/constellation-card";
 import { MyBadge, SampleBadge } from "@/features/mobile/my-badge";
-import { buildCoursePreviewImageUrl, buildCourseShareUrl, shareOrigin } from "@/features/mobile/course-share";
+import { buildCoursePreviewImageUrl, buildCourseShareUrl, requestShortShareUrl, shareOrigin } from "@/features/mobile/course-share";
 import { placeSubtitle } from "@/features/mobile/dining-tags";
 import { shareToKakaoTalk } from "@/features/mobile/kakao-share";
 import { buildFacebookShareUrl, buildLineShareUrl, buildTwitterShareUrl, buildWhatsAppShareUrl } from "@/features/mobile/sns-share";
@@ -289,13 +289,37 @@ export function TripDetailSheet({
   const places = getPlacesByIds(trip.placeIds);
   const localizedPlaces = places.map((place) => localizePlace(place, locale));
   const localizedTrip = localizeTrip(trip, locale);
+
+  // The short link (/s/<code>) is fetched as soon as the share menu opens, so it is ready by the time a share target is
+  // tapped (the share call itself has to stay inside the tap, without waiting on the network). Until then, or when the
+  // server cannot make one, the long link is used.
+  const [shortShare, setShortShare] = useState<{ key: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!isShareMenuOpen || trip.placeIds.length < 2) {
+      return;
+    }
+    const key = `${trip.placeIds.join(",")}|${localizedTrip.title}|${locale}`;
+    if (shortShare?.key === key) {
+      return;
+    }
+    let cancelled = false;
+    void requestShortShareUrl(shareOrigin(), trip.placeIds, localizedTrip.title, locale).then((url) => {
+      if (!cancelled && url) {
+        setShortShare({ key, url });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isShareMenuOpen, trip.placeIds, localizedTrip.title, locale, shortShare]);
   const totalMinutes = getTotalMinutes(places);
 
   // Shared by every share handler below (Kakao, X, Facebook, WhatsApp, the OS share
   // sheet) — plain functions, not values computed at render time, since window.location
   // isn't available during server rendering and these must only run from a click handler.
   function getShareUrl() {
-    return buildCourseShareUrl(shareOrigin(), trip.placeIds, localizedTrip.title, locale);
+    const key = `${trip.placeIds.join(",")}|${localizedTrip.title}|${locale}`;
+    return shortShare?.key === key ? shortShare.url : buildCourseShareUrl(shareOrigin(), trip.placeIds, localizedTrip.title, locale);
   }
   function getShareText() {
     return `${localizedTrip.title} · ${t("placesCount", { count: places.length })} · ${t("minutesCount", { count: totalMinutes })}`;

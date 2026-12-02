@@ -41,6 +41,27 @@ export function buildCourseShareUrl(origin: string, placeIds: string[], title: s
   return `${origin}/mobile?${params.toString()}`;
 }
 
+// A short form of the same link (/s/<code>, about 35 characters instead of several hundred), made by the server
+// (/api/share). null when the server cannot make one: the long link then still works on its own.
+export async function requestShortShareUrl(origin: string, placeIds: string[], title: string, lang?: string): Promise<string | null> {
+  const custom = placeIds.flatMap((id) => {
+    const place = getCustomPlace(id);
+    return place ? [customPlaceToShared(place)] : [];
+  });
+  try {
+    const response = await fetch("/api/share", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ placeIds, title, lang, custom: custom.length > 0 ? custom : undefined }),
+      signal: AbortSignal.timeout(5000),
+    });
+    const data = await response.json();
+    return response.ok && typeof data?.code === "string" ? `${origin}/s/${data.code}` : null;
+  } catch {
+    return null;
+  }
+}
+
 // The picture shown under a shared link (drawn by src/app/og/route.tsx from the same values).
 export function buildCoursePreviewImageUrl(origin: string, placeIds: string[], title: string, lang: string): string {
   const params = new URLSearchParams({ course: placeIds.join(","), title, lang });

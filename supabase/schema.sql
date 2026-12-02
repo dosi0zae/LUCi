@@ -125,3 +125,18 @@ begin
     execute format('grant all on public.%I to service_role', t);
   end loop;
 end $$;
+
+-- Short share links (/s/<code>). The code is derived from the course itself, so sharing the same course twice
+-- gives the same link. Nothing personal is stored: the stops, the title, the language and any map-found places.
+create table if not exists public.share_links (
+  code text primary key,
+  place_ids text[] not null,
+  title text not null default '',
+  lang text,
+  custom jsonb,
+  created_at timestamptz not null default now(),
+  last_opened_at timestamptz
+);
+alter table public.share_links enable row level security;
+revoke all on public.share_links from anon, authenticated;
+grant all on public.share_links to service_role;

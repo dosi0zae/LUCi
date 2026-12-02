@@ -1285,6 +1285,11 @@ button.ios-card:not(:disabled):active {
   animation-delay: calc(var(--hero-base, 0ms) + var(--rise, 0ms));
 }
 
+/* Coming back to the first screen: everything is there at once (the tab slide is the only motion). */
+.hero-root[data-returning="true"] .hero-rise {
+  animation: none;
+}
+
 @keyframes logo-float {
   0%,
   100% {
