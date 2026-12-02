@@ -18,7 +18,7 @@ import {
 import { BrandTile, type BrandTileName } from "@/features/mobile/brand-icons";
 import { categoryText } from "@/features/mobile/custom-places";
 import { ConstellationCard } from "@/features/mobile/constellation-card";
-import { MyBadge } from "@/features/mobile/my-badge";
+import { MyBadge, SampleBadge } from "@/features/mobile/my-badge";
 import { buildCoursePreviewImageUrl, buildCourseShareUrl, shareOrigin } from "@/features/mobile/course-share";
 import { placeSubtitle } from "@/features/mobile/dining-tags";
 import { shareToKakaoTalk } from "@/features/mobile/kakao-share";
@@ -58,9 +58,14 @@ type TripDetailSheetProps = {
   // The on-screen rectangle of the card's photo: the cover photo here grows out of it.
   photoFrom?: DOMRect | null;
   comments: TripComment[];
+  // False when comments go to the database and the person is not signed in: a hint shows instead of the box.
+  canComment?: boolean;
+  commentError?: string | null;
   isLiked: boolean;
   isSaved: boolean;
   onAddComment: (text: string) => void;
+  // Set when comments come from the database: the person's own comments get a delete button.
+  onDeleteComment?: (commentId: string) => void;
   onClose: () => void;
   onDelete: (id: string) => void;
   onLoadToChain: (trip: FeedTrip) => void;
@@ -138,9 +143,12 @@ export function TripDetailSheet({
   origin,
   photoFrom,
   comments,
+  canComment = true,
+  commentError,
   isLiked,
   isSaved,
   onAddComment,
+  onDeleteComment,
   onClose,
   onDelete,
   onLoadToChain,
@@ -644,9 +652,9 @@ export function TripDetailSheet({
       >
         <ArrowLeftIcon className="h-[1.375rem] w-[1.375rem]" />
       </button>
-      {trip.isMine && (
+      {(trip.isMine || trip.isSample) && (
         <span className="pointer-events-none absolute right-4 [top:calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-10 items-center">
-          <MyBadge />
+          {trip.isMine ? <MyBadge /> : <SampleBadge />}
         </span>
       )}
 
@@ -828,6 +836,7 @@ export function TripDetailSheet({
             {t("commentsHeading", { count: comments.length })}
           </h3>
 
+          {canComment ? (
           <form className="mt-3 flex items-center gap-2" onSubmit={submitComment}>
             <input
               className="ios-pill min-w-0 flex-1 rounded-full px-5 py-3 text-base outline-none placeholder:text-muted focus:ring-2 focus:ring-primary/40"
@@ -844,6 +853,10 @@ export function TripDetailSheet({
               {t("commentSubmit")}
             </button>
           </form>
+          ) : (
+            <p className="ios-row mt-3 px-4 py-3 text-sm font-semibold text-muted-strong">{t("commentSignInHint")}</p>
+          )}
+          {commentError && <p className="mt-2 text-sm font-semibold text-red-600 dark:text-red-400">{commentError}</p>}
 
           {comments.length === 0 ? (
             <p className="mt-3 text-sm leading-5 text-muted">{t("commentEmpty")}</p>
@@ -851,7 +864,18 @@ export function TripDetailSheet({
             <div className="mt-3 grid gap-2.5">
               {comments.map((comment) => (
                 <div className="ios-row p-4" key={comment.id}>
-                  <p className="text-sm font-extrabold">{comment.authorName}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="min-w-0 truncate text-sm font-extrabold">{comment.authorName}</p>
+                    {comment.isMine && onDeleteComment && (
+                      <button
+                        className="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold text-muted transition hover:text-muted-strong active:scale-95"
+                        onClick={() => onDeleteComment(comment.id)}
+                        type="button"
+                      >
+                        {t("commentDelete")}
+                      </button>
+                    )}
+                  </div>
                   <p className="mt-1 text-[0.9375rem] leading-6 text-muted-strong text-pretty">{comment.text}</p>
                 </div>
               ))}

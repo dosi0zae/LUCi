@@ -286,7 +286,7 @@ export function ProfileTab({
         {[
           { label: t("tabMine"), value: myTrips.length, onClick: () => selectSubTab("mine") },
           { label: t("statSaved"), value: savedCount, onClick: () => selectSubTab("saved") },
-          { label: t("statFollowers"), value: 12, onClick: undefined },
+          { label: t("statLiked"), value: likedTrips.length, onClick: () => selectSubTab("liked") },
         ].map(({ label, onClick, value }) => (
           <button
             className="ios-row px-2 py-3.5 text-center transition active:scale-[0.97]"

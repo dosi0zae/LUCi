@@ -67,7 +67,8 @@ export function buildTasteProfile(input: {
 // the user already saved, and a small nudge from general popularity so equally good fits
 // still show the better-loved one first.
 export function tasteScore(trip: FeedTrip, taste: TasteProfile): number {
-  const popularity = (trip.rankScore / 100) * 0.25;
+  // Real numbers (likes + saves + comments) saturate at 20, so a handful of reactions already counts.
+  const popularity = (Math.min(20, trip.likes + trip.saved + trip.comments) / 20) * 0.25;
   if (taste.total === 0) {
     return popularity;
   }

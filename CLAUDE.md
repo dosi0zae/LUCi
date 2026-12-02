@@ -9,7 +9,7 @@ Korean-first Next.js 16 (Turbopack) + TypeScript + Tailwind app that recommends 
 - Dev server: `corepack pnpm dev -p 3002` (matches `.claude/launch.json`). Next 16 allows only one `next dev` per project directory, so stop any old one first.
 - Verify with `corepack pnpm exec tsc --noEmit` and `corepack pnpm lint`. Both must pass before reporting work done.
 - Secrets live in `.env.local` (gitignored, copy it by hand between machines). `.env.example` lists the variable names. `NEXT_PUBLIC_KAKAO_MAP_APP_KEY` is used for both Kakao Maps and KakaoTalk sharing.
-- All user data (likes, saves, bookmarks, comments, published trips) is client-local in `localStorage` key `tripchain:profile`. There is no backend.
+- User data lives in `localStorage` key `tripchain:profile` (the working copy). Signed-in people also get it mirrored to the Supabase database (Seoul) through our own API routes: see `supabase/schema.sql`, `src/lib/server/`, `src/features/mobile/account-sync.ts` and Mobile Phase DA in `PROJECT_CHECKLIST.md`. The browser never talks to the database directly (the repo is public).
 - Every UI string goes through i18n (`src/features/mobile/i18n/translations.ts`, ko/en/ja/zh). Adding a key to `ko` makes TypeScript require it in the other three.
 
 ## Conventions the user has asked for

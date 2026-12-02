@@ -1,7 +1,7 @@
 "use client";
 
 import { BookmarkIcon, CommentIcon, HeartIcon } from "@/components/layout/app-icons";
-import { MyBadge } from "@/features/mobile/my-badge";
+import { MyBadge, SampleBadge } from "@/features/mobile/my-badge";
 import { PopOnActive, RollingNumber } from "@/features/mobile/motion";
 import { PlacePhoto } from "@/features/mobile/place-photo";
 import { getTripCoverPlace, localizePlace, localizeTrip, type FeedTrip } from "@/features/mobile/mobile-data";
@@ -56,9 +56,9 @@ export function TripFeedList({
             key={trip.id}
           >
             {/* Pinned to the card's top-right, with the same inset as the content's left edge. */}
-            {trip.isMine && (
+            {(trip.isMine || trip.isSample) && (
               <span className="pointer-events-none absolute right-4 top-[1.125rem]">
-                <MyBadge />
+                {trip.isMine ? <MyBadge /> : <SampleBadge />}
               </span>
             )}
             <button

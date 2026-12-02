@@ -1920,3 +1920,43 @@ Fix after testing (same day): the spreading-colour wash for the screen mode caus
 Fix after a phone report (same day): on iPhone Safari, changing the language or the screen mode showed the old and the new screen on top of each other (double text, a panel without its blur): that is the browser's View Transitions snapshot, so it is no longer used at all (`screen-transition.ts`). Now the whole app dips to a faint veil and comes back while the change is made (the language: down to 0.12 and up in about 0.4 s; the screen mode: down to 0.55, and every colour also eases for about 0.5 s through `.screen-fade`, which leaves `<main>` alone so the dip keeps its own transition). Checked in the browser pane: the dip and recovery, the class on and off, the mode and language really change; it could not be checked on a real iPhone here, so please look at it there.
 
 Speed of `/api/recommend` (same day; each step is now timed and logged as `[recommend] N ms total, steps: {...}`): the weather lookup runs beside the intent read (about 0.7 s); the intent read is kept for 15 minutes per sentence and language in the server instance, so the refresh button, a radius step or the same sentence again skips its 2.5-4.5 s (a repeat now takes about 2 s in all); the time cut now happens before the review, and the introduction is written beside the review instead of after it (about 1 s when the course was woven, cut or had no pick-step line); and the eating-course anchor search for a request with no place and no location (for example "강아지랑 갈 수 있는 카페 위주 코스") no longer compares all 14,000 dining places with each other (about 13 s): it uses a grid and keeps the answer, so that request went from about 17 s to about 4 s. A first-time sentence still takes about 4.5-6 s, because the intent read itself (2.5-3.5 s on the model chosen until 2026-12-31) is the floor. The writing prompts also stop using the word "사용자" in introductions. Not done: the position wait before the request (up to 4 s on a slow fix) and merging the review into the pick step.
+
+### Mobile Phase DA: Database (Supabase, Seoul) and Account Sync (2026-12-02)
+
+Status: Phase 1 complete locally; live once the four environment variables are added in Vercel
+
+Why: reviews and a real community need one shared store; until now everything lived only in each phone's localStorage.
+
+- [x] Supabase project `trip-chain` (organisation "Trip Chain", Free plan, Northeast Asia (Seoul) `ap-northeast-2`). Tables in `supabase/schema.sql` (applied with `node scripts/db-apply-schema.mjs`): `profiles`, `courses`, `course_likes`, `course_saves`, `place_bookmarks`, `course_reviews`, `place_reviews`, `comments`, `reports`. Review/comment/report tables are ready for phases 3-4; `hidden` columns implement "reported content is hidden, not deleted".
+- [x] Security: the repo is public, so the browser never talks to the database. All access goes through our API routes (`src/lib/server/db.ts`, `pg` through Supabase's transaction pooler, port 6543). RLS is on for every table and anon/authenticated have no grants: the public Data API answers "permission denied" (checked with the publishable key).
+- [x] Sign-in: `/api/auth/google` (still checks the Google token with Google) now upserts a `profiles` row (Google account id, name, photo; no email) and sets a signed httpOnly cookie `tc_session` (HMAC with `SESSION_SECRET`, 180 days, `src/lib/server/session.ts`). `/api/auth/signout` clears it.
+- [x] Account data: `GET/PUT /api/me/state` (liked / saved course ids, bookmarked place ids; `merge: true` adds instead of replacing) and `PUT/DELETE /api/me/courses` (one confirmed course; ids must be `mine-<digits>`, at most 300 per person, cover ≤ 400 KB, someone else's id is refused). Input is checked in `src/lib/server/account-data.ts`.
+- [x] App side (`src/features/mobile/account-sync.ts`, wired into `mobile-app-shell.tsx`): localStorage stays the working copy. When signed in with a session, the account is read; the first time an account is linked on a device the device's likes/saves/bookmarks/courses are added to it (nothing lost), after that the account is the source of truth. Id lists are sent whole about 1 s after a change; courses one by one when added, changed or removed. No database, no session (signed in before this change) or offline: nothing changes for the person. Comments and recently viewed stay on the device for now (comments move in phase 4).
+- [x] Keep-alive: Vercel cron (`vercel.json`, every 3 days at 03:00 UTC) calls `/api/cron/keepalive` (Bearer `CRON_SECRET`), which counts profiles so the free project is never paused for a week of inactivity.
+- [x] Weekly backup: `scripts/db-backup.mjs` writes every table as JSON to `backups/<date>/` (gitignored, newest 12 kept, log in `backups/backup.log`); Windows scheduled task "TripChain DB Backup", Sundays 11:00, runs late if the PC was off. First run done.
+- [x] Rate limits for `/api/me/state` and `/api/me/courses` (60 per minute) in `src/proxy.ts`.
+
+Verification:
+
+- Passed: `tsc --noEmit`, `pnpm lint` (0 errors, the 2 old warnings).
+- API round trip on the local dev server with a temporary test profile (removed afterwards): 401 without a cookie and with a forged one; empty state; merge and replace of the id lists; course create, bad id refused, delete; keep-alive 401 without the secret and 200 with it.
+- Real Google sign-in on localhost (done by the user): profile row created; a like and a save in the explore feed reached `course_likes` / `course_saves` within about 2 s; after wiping them from localStorage and reloading, both came back from the account.
+- Not yet checked: a confirmed course syncing from the UI (the API path is tested), and anything on the live site (needs `SUPABASE_URL`, `SUPABASE_DB_PASSWORD`, `SESSION_SECRET`, `CRON_SECRET` in Vercel).
+
+### Mobile Phase DB: Real Numbers, Shared Feed, Comments in the Database, TEST Badge (2026-12-02)
+
+Status: Complete locally; live with the Phase DA environment variables
+
+- [x] No more made-up numbers. The sample courses start at 0 likes / saves / comments (the fame-based fake counts and rank are gone) and the fake sample comments (`getSeedComments`, comment templates and authors) are removed.
+- [x] `GET /api/feed` (`src/lib/server/community.ts`): other people's public, not hidden courses (newest 150; the viewer's own come from their account) and real numbers per course id (sample `seed-*` and people's `mine-*`): likes, saves, visible comments, and `weekly` (all three in the last 7 days). The viewer's own likes/saves are left out of the server numbers because the list adds them from the device, so a tap shows at once. Authors appear as a hashed handle (`u-…`), never the profile id.
+- [x] `GET /api/course-cover/<id>`: a person's uploaded cover for public / link courses as an image with long cache headers (`?v=<last change>`), so covers are not sent inside the feed and the database is read once per picture version.
+- [x] Comments in the database: `GET/POST/DELETE /api/comments` (reading open to all; writing and deleting need a signed-in account; 500 characters; a person's course must be public/link or their own; deleting keeps the row with `deleted_at`). The course screen shows "로그인하면 댓글을 남길 수 있어요" instead of the box when signed out, a "삭제" button on one's own comments, and an error line when posting fails. Without a database the old on-device comments work as before. Place comments (place sheet) are unchanged (phase 3).
+- [x] Rankings use the real numbers: 실시간 = likes + saves + comments; 주간 = activity in the last 7 days; the taste order's popularity nudge now comes from real reactions (saturating at 20).
+- [x] Sample courses carry `isSample` and a small amber "TEST" tag where the "my course" badge sits, on the cards and the course screen (four languages for its spoken label).
+- [x] Profile: the fixed "팔로워 12" is replaced by "좋아요" (the number of liked courses; tapping opens that tab). There is no follow feature yet.
+
+Verification:
+
+- Passed: `tsc --noEmit`, `pnpm lint` (0 errors).
+- Browser (signed in, localhost): TEST tags on the sample cards; the earlier like and save show as 1 on their cards, everything else 0; a comment posted on a sample course appeared with "삭제", reached the `comments` table, and "삭제" marked it deleted (the test row was removed afterwards). Fresh tab: no console errors.
+- API with temporary rows (removed afterwards): another person's public course appears in the feed with author name, hashed handle and a cover URL that serves `image/jpeg` with cache headers; a private course and its cover stay hidden (404); a signed-out comment POST gets 401; signed-out numbers include everyone's likes.

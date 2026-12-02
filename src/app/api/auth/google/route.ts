@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isDbConfigured, query } from "@/lib/server/db";
+import { isSessionConfigured, setSessionCookie } from "@/lib/server/session";
 
 // Checks a Google access token (what the sign-in popup returns) and answers with the account's public
 // profile. Two checks, both made with Google: tokeninfo says the token is real, not expired, and was
@@ -75,12 +77,32 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "invalid_credential" }, { status: 401 });
   }
 
-  return NextResponse.json({
-    account: {
-      sub: user.sub,
-      name: user.name || user.given_name || user.email.split("@")[0],
-      email: user.email,
-      picture: user.picture ?? "",
-    },
-  });
+  const account = {
+    sub: user.sub,
+    name: user.name || user.given_name || user.email.split("@")[0],
+    email: user.email,
+    picture: user.picture ?? "",
+  };
+  // With the database configured, the account gets a profile row and a session cookie, so likes,
+  // saves, bookmarks and courses can follow the person across devices. The email is not stored.
+  let profileId: string | null = null;
+  if (isDbConfigured() && isSessionConfigured()) {
+    try {
+      const [profile] = await query<{ id: string }>(
+        `insert into profiles (google_sub, name, picture) values ($1, $2, $3)
+         on conflict (google_sub) do update set name = excluded.name, picture = excluded.picture, last_seen_at = now()
+         returning id`,
+        [account.sub, account.name.slice(0, 80), account.picture.slice(0, 500) || null],
+      );
+      profileId = profile.id;
+    } catch {
+      // Database down: sign-in still works, the person's data simply stays on the device for now.
+    }
+  }
+
+  const response = NextResponse.json({ account, synced: profileId !== null });
+  if (profileId) {
+    setSessionCookie(response, profileId);
+  }
+  return response;
 }

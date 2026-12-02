@@ -39,6 +39,15 @@ LIMITS["/api/map-search"] = [
   { windowMs: MINUTE, max: 40 },
   { windowMs: HOUR, max: 400 },
 ];
+// The account sync sends small writes a moment after each like, save or course change.
+LIMITS["/api/me/state"] = [
+  { windowMs: MINUTE, max: 60 },
+  { windowMs: HOUR, max: 1000 },
+];
+LIMITS["/api/me/courses"] = [
+  { windowMs: MINUTE, max: 60 },
+  { windowMs: HOUR, max: 600 },
+];
 const DEFAULT_LIMITS: Rule[] = [
   { windowMs: MINUTE, max: 20 },
   { windowMs: HOUR, max: 200 },

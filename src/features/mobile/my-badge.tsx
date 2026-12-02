@@ -41,3 +41,18 @@ export function MyBadge() {
 
   return <ProfileAvatar label={t("myCourseBadge")} picture={picture} />;
 }
+
+// Marks one of the sample courses shipped with the app (not made by a person): a small "TEST" tag in the
+// same top-right spot as the "my course" badge, on the list cards and on the detail screen.
+export function SampleBadge() {
+  const t = useT();
+  return (
+    <span
+      aria-label={t("sampleBadgeAria")}
+      className="inline-flex h-6 items-center rounded-full bg-amber-100 px-2.5 text-[0.6875rem] font-extrabold tracking-wide text-amber-700 ring-1 ring-amber-200/80 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-800/60"
+      role="img"
+    >
+      {t("sampleBadge")}
+    </span>
+  );
+}

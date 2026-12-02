@@ -1,0 +1,127 @@
+-- Trip Chain database (Supabase project "trip-chain", Seoul).
+--
+-- Every read and write goes through the app's own server routes with the secret key (src/server/db.ts).
+-- Row Level Security is on for every table and no policy is granted to the anon / authenticated roles,
+-- so the public Data API exposes nothing even though the project URL is public.
+--
+-- Run in the Supabase SQL editor. Safe to run again: every statement is "if not exists".
+
+-- People. One row per Google account (google_sub is Google's stable account id).
+create table if not exists public.profiles (
+  id uuid primary key default gen_random_uuid(),
+  google_sub text not null unique,
+  name text not null default '',
+  picture text,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now()
+);
+
+-- Courses a person confirmed ("코스 확정하기"). id is the app's own id (mine-<timestamp>).
+create table if not exists public.courses (
+  id text primary key,
+  author_id uuid not null references public.profiles (id) on delete cascade,
+  title text not null,
+  description text not null default '',
+  place_ids text[] not null,
+  cover_place_id text,
+  cover_image text,              -- small JPEG data URL for now; moves to Storage in phase 5
+  visibility text not null check (visibility in ('public', 'link', 'private')),
+  translations jsonb,
+  published_on date not null default current_date,
+  hidden boolean not null default false,   -- set when reports are upheld: hidden, never deleted
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists courses_author_idx on public.courses (author_id);
+create index if not exists courses_public_idx on public.courses (created_at desc) where visibility = 'public' and not hidden;
+
+-- Likes and saves. course_id has no foreign key: the explore feed's sample courses live in the app, not here.
+create table if not exists public.course_likes (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  course_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, course_id)
+);
+create index if not exists course_likes_course_idx on public.course_likes (course_id);
+
+create table if not exists public.course_saves (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  course_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, course_id)
+);
+create index if not exists course_saves_course_idx on public.course_saves (course_id);
+
+-- Bookmarked places ("찜한 장소"). place_id is the app's place id (sight-..., dining-...).
+create table if not exists public.place_bookmarks (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  place_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, place_id)
+);
+
+-- Ratings and reviews (phase 3). One per person per course / place; editing replaces it.
+create table if not exists public.course_reviews (
+  id uuid primary key default gen_random_uuid(),
+  course_id text not null,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  stars smallint not null check (stars between 1 and 5),
+  body text not null default '',
+  visited_on date,
+  hidden boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (course_id, user_id)
+);
+create index if not exists course_reviews_course_idx on public.course_reviews (course_id);
+
+create table if not exists public.place_reviews (
+  id uuid primary key default gen_random_uuid(),
+  place_id text not null,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  stars smallint not null check (stars between 1 and 5),
+  body text not null default '',
+  visited_on date,
+  hidden boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (place_id, user_id)
+);
+create index if not exists place_reviews_place_idx on public.place_reviews (place_id);
+
+-- Comments with one level of replies (phase 4). A deleted comment keeps its row ("삭제된 댓글") so replies stay readable.
+create table if not exists public.comments (
+  id uuid primary key default gen_random_uuid(),
+  course_id text not null,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  parent_id uuid references public.comments (id) on delete cascade,
+  body text not null,
+  hidden boolean not null default false,
+  deleted_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists comments_course_idx on public.comments (course_id, created_at);
+
+-- Reports (phase 4). An upheld report sets hidden = true on the target.
+create table if not exists public.reports (
+  id uuid primary key default gen_random_uuid(),
+  reporter_id uuid not null references public.profiles (id) on delete cascade,
+  target_type text not null check (target_type in ('course', 'comment', 'course_review', 'place_review')),
+  target_id text not null,
+  reason text not null default '',
+  status text not null default 'open' check (status in ('open', 'hidden', 'dismissed')),
+  created_at timestamptz not null default now(),
+  unique (reporter_id, target_type, target_id)
+);
+
+-- Lock the public API down, then let the server's secret key (service_role) in.
+do $$
+declare t text;
+begin
+  foreach t in array array['profiles', 'courses', 'course_likes', 'course_saves', 'place_bookmarks',
+                           'course_reviews', 'place_reviews', 'comments', 'reports'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+    execute format('grant all on public.%I to service_role', t);
+  end loop;
+end $$;

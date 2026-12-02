@@ -41,7 +41,6 @@ import { cn } from "@/lib/utils";
 import {
   getPlaceById,
   getPlacesByIds,
-  getSeedComments,
   estimateLegMinutes,
   getTotalMinutes,
   haversineKm,
@@ -108,6 +107,8 @@ import {
 import { TripDetailSheet, type DetailOrigin } from "@/features/mobile/trip-detail-sheet";
 import { TripFeedList } from "@/features/mobile/trip-feed-list";
 import { ProfileTab } from "@/features/mobile/profile-tab";
+import { signOutOfServer, useAccountSync } from "@/features/mobile/account-sync";
+import { useCommunity, withStats } from "@/features/mobile/community";
 
 // There's no bottom tab bar: home is the base screen, explore opens from a floating
 // button on it, and profile from the avatar in its top-right corner. Ranking lives inside
@@ -450,6 +451,7 @@ export function MobileAppShell() {
   }
 
   const hasLoadedProfileRef = useRef(false);
+  const [profileLoaded, setProfileLoaded] = useState(false);
 
   useEffect(() => {
     try {
@@ -490,8 +492,22 @@ export function MobileAppShell() {
       // Malformed or unavailable storage — just start fresh.
     } finally {
       hasLoadedProfileRef.current = true;
+      setProfileLoaded(true);
     }
   }, []);
+
+  // Signed in with the database available: mirror likes, saves, bookmarks and courses to the account.
+  const { linked: accountLinked } = useAccountSync({
+    isSignedIn,
+    accountSub: account?.sub ?? null,
+    profileLoaded,
+    state: { likedIds, savedIds, bookmarkedPlaceIds, publishedTrips },
+    setters: { setLikedIds, setSavedIds, setBookmarkedPlaceIds, setPublishedTrips },
+  });
+
+  // Everyone's public courses and the real like / save / comment numbers (read again on each visit to explore).
+  const community = useCommunity({ linked: accountLinked, refreshKey: activeTab === "explore" });
+  const [commentError, setCommentError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!hasLoadedProfileRef.current) {
@@ -543,6 +559,7 @@ export function MobileAppShell() {
       setIsSignedIn(false);
       setAccount(null);
       setSignInError(null);
+      void signOutOfServer();
       return;
     }
     setIsSignedIn(true);
@@ -668,7 +685,7 @@ export function MobileAppShell() {
   }, []);
   useEffect(() => {
     // A sample course in 탐색 has a meal and a café too: they load when its detail is opened.
-    const openTripPlaceIds = openTripId ? [...publishedTrips, ...importedTrips, ...seedFeedTrips].find((trip) => trip.id === openTripId)?.placeIds ?? [] : [];
+    const openTripPlaceIds = openTripId ? [...publishedTrips, ...importedTrips, ...community.trips, ...seedFeedTrips].find((trip) => trip.id === openTripId)?.placeIds ?? [] : [];
     void ensureDiningLoadedForIds([
       ...chainIds,
       ...swapCandidateIds,
@@ -677,7 +694,7 @@ export function MobileAppShell() {
       ...importedTrips.flatMap((trip) => trip.placeIds),
       ...openTripPlaceIds,
     ]);
-  }, [chainIds, swapCandidateIds, bookmarkedPlaceIds, publishedTrips, importedTrips, openTripId]);
+  }, [chainIds, swapCandidateIds, bookmarkedPlaceIds, publishedTrips, importedTrips, community.trips, openTripId]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const chainPlaces = useMemo(() => getPlacesByIds(chainIds), [chainIds, diningVersion]);
@@ -931,14 +948,19 @@ export function MobileAppShell() {
     return badges;
   }, [viewingCategoryPlaces, chainPlaces]);
 
-  const allTrips = useMemo(
-    () =>
-      [...publishedTrips, ...importedTrips, ...seedFeedTrips].map((trip) => {
-        const extraComments = userComments[trip.id]?.length ?? 0;
-        return extraComments > 0 ? { ...trip, comments: trip.comments + extraComments } : trip;
-      }),
-    [publishedTrips, importedTrips, userComments],
-  );
+  const allTrips = useMemo(() => {
+    if (community.enabled) {
+      // Other people's public courses join the feed; every course shows the real numbers from the database.
+      const known = new Set([...publishedTrips, ...importedTrips].map((trip) => trip.id));
+      const others = community.trips.filter((trip) => !known.has(trip.id));
+      return [...publishedTrips, ...importedTrips, ...others, ...seedFeedTrips].map((trip) => withStats(trip, community.stats));
+    }
+    // No database: the numbers are what this device knows (its own comments; its own like/save is added by the list).
+    return [...publishedTrips, ...importedTrips, ...seedFeedTrips].map((trip) => ({
+      ...trip,
+      comments: userComments[trip.id]?.length ?? 0,
+    }));
+  }, [publishedTrips, importedTrips, userComments, community.enabled, community.trips, community.stats]);
   const savedTrips = useMemo(
     () => allTrips.filter((trip) => savedIds.has(trip.id)),
     [allTrips, savedIds],
@@ -964,10 +986,17 @@ export function MobileAppShell() {
     if (!openTrip) {
       return [];
     }
-    // The user's own comments show first (most recent contribution), then the seeded
-    // sample so a freshly-commented trip doesn't bury what was just posted.
-    return [...(userComments[openTrip.id] ?? []), ...getSeedComments(openTrip.id)];
-  }, [openTrip, userComments]);
+    // From the database when it is available (newest first), else this device's own comments.
+    return community.enabled ? (community.comments[openTrip.id] ?? []) : [...(userComments[openTrip.id] ?? [])].reverse();
+  }, [openTrip, userComments, community.enabled, community.comments]);
+
+  // Opening a course reads its comments.
+  const { enabled: communityEnabled, loadComments } = community;
+  useEffect(() => {
+    if (openTripId && communityEnabled) {
+      void loadComments(openTripId);
+    }
+  }, [openTripId, communityEnabled, loadComments]);
 
   const normalizedExploreQuery = exploreQuery.trim().toLowerCase();
   const aiSearchIds = aiSearchResults[normalizedExploreQuery];
@@ -1118,7 +1147,7 @@ export function MobileAppShell() {
       );
     }
     if (exploreSort === "weekly") {
-      return [...matching].sort((a, b) => b.rankScore - a.rankScore);
+      return [...matching].sort((a, b) => b.rankScore - a.rankScore || b.likes + b.saved - (a.likes + a.saved));
     }
     // 전체: ordered by the user's taste (what they saved and liked) — except when Gemini
     // picked the courses for a search, whose order is by relevance. Ties go to the newer one.
@@ -2023,6 +2052,22 @@ export function MobileAppShell() {
       ...current,
       [tripId]: [...(current[tripId] ?? []), comment],
     }));
+  }
+
+  // A course comment: into the database for a signed-in account, else (no database) kept on this device.
+  async function addCourseComment(tripId: string, text: string) {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      return;
+    }
+    setCommentError(null);
+    if (community.enabled) {
+      if (accountLinked && !(await community.postComment(tripId, trimmed))) {
+        setCommentError(t("commentFailed"));
+      }
+      return;
+    }
+    addComment(tripId, trimmed);
   }
 
   function toggleBookmarkPlace(id: string) {
@@ -3198,10 +3243,13 @@ export function MobileAppShell() {
           <TripDetailSheet
             origin={detailOrigin}
             photoFrom={detailPhoto}
+            canComment={!community.enabled || accountLinked}
+            commentError={commentError}
             comments={openTripComments}
             isLiked={likedIds.has(openTrip.id)}
             isSaved={savedIds.has(openTrip.id)}
-            onAddComment={(text) => addComment(openTrip.id, text)}
+            onAddComment={(text) => void addCourseComment(openTrip.id, text)}
+            onDeleteComment={community.enabled ? (commentId) => void community.deleteComment(openTrip.id, commentId) : undefined}
             onClose={() => setOpenTripId(null)}
             onDelete={deleteTrip}
             onLoadToChain={loadTripToChain}

@@ -137,6 +137,10 @@ export type TripComment = {
   id: string;
   authorName: string;
   text: string;
+  // Set for comments that come from the database (see /api/comments).
+  authorPicture?: string;
+  createdAt?: string;
+  isMine?: boolean;
 };
 
 export type FeedTrip = {
@@ -152,6 +156,8 @@ export type FeedTrip = {
   saved: number;
   rankScore: number;
   isMine: boolean;
+  // A sample course shipped with the app (shown with a TEST badge), not one a person made.
+  isSample?: boolean;
   publishedAt: string;
   // The spot whose photo represents the course in lists. Unset = the first spot that has
   // a real photo (see getTripCoverPlace).
@@ -349,71 +355,6 @@ const TRIP_AUTHORS: { handle: string; name: string }[] = [
   { handle: "weekend.list", name: "주말리스트" },
 ];
 
-const COMMENT_AUTHORS = [
-  "hyun.log",
-  "seoulwalker",
-  "mina_daily",
-  "greentea.log",
-  "juju.trip",
-  "haneul92",
-  "yeon.notes",
-  "dabin.k",
-  "urban.hiker",
-  "cloudynoon",
-];
-
-const COMMENT_TEMPLATES = [
-  "동선이 편해서 하루 코스로 딱 좋았어요!",
-  "사진 찍기 좋은 곳들로 잘 짜여있네요.",
-  "저장해뒀다가 이번 주말에 가보려고요.",
-  "설명이 자세해서 계획 짜기 편했어요.",
-  "장소 하나하나가 다 알차네요, 추천!",
-  "혼자 다녀와도 좋을 것 같아요.",
-  "다음에 가족이랑 같이 가봐야겠어요.",
-  "생각보다 걷는 시간이 짧아서 여유롭게 다녀왔어요.",
-  "이 코스 그대로 따라가봤는데 만족스러웠어요.",
-  "이 근처 자주 가는데 이런 코스가 있는 줄 몰랐네요.",
-];
-
-// Small djb2-style hash — deterministic per trip id (no Math.random) so seed comments
-// stay stable across renders and hydrate identically on server and client.
-function hashString(value: string): number {
-  let hash = 0;
-  for (let i = 0; i < value.length; i++) {
-    hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
-  }
-  return hash;
-}
-
-// Only generated seed trips (id "seed-...") get sample comments — a freshly published
-// user trip shouldn't already show comments from fake accounts. Picks 2 distinct
-// templates/authors per trip by hash so the same trip always shows the same comments.
-export function getSeedComments(tripId: string): TripComment[] {
-  if (!tripId.startsWith("seed-")) {
-    return [];
-  }
-
-  const hash = hashString(tripId);
-  const firstTemplate = hash % COMMENT_TEMPLATES.length;
-  const secondTemplate = (hash + 7) % COMMENT_TEMPLATES.length;
-  const firstAuthor = hash % COMMENT_AUTHORS.length;
-  const secondAuthor = (hash + 3) % COMMENT_AUTHORS.length;
-
-  const picks =
-    firstTemplate === secondTemplate
-      ? [[firstTemplate, firstAuthor]]
-      : [
-          [firstTemplate, firstAuthor],
-          [secondTemplate, secondAuthor],
-        ];
-
-  return picks.map(([templateIndex, authorIndex], index) => ({
-    id: `${tripId}-seed-comment-${index}`,
-    authorName: COMMENT_AUTHORS[authorIndex],
-    text: COMMENT_TEMPLATES[templateIndex],
-  }));
-}
-
 // The sample courses in 탐색 are curated, not generated: scripts/build-sample-courses.mjs picks named sights
 // with a meal and a café near them, in the order that makes the walk shortest, and writes
 // sample-courses.json (re-run it after the place data changes). Dining ids load lazily like any other.
@@ -439,13 +380,10 @@ function generateSeedTrips(): FeedTrip[] {
         return null;
       }
 
-      const seed = (index * 31 + 11) % 97;
       const author = TRIP_AUTHORS[index % TRIP_AUTHORS.length];
 
-      // Engagement/rank numbers follow the sights' real fameScore (0-100 average) so a course of
-      // well-known places plausibly ranks higher; `seed` adds a small jitter so similar courses differ.
-      const avgFame = sights.reduce((sum, place) => sum + (place.fameScore ?? 50), 0) / sights.length;
-
+      // Likes, saves, comments and rank are real numbers from the database (applied by the app shell); a sample
+      // course starts at zero like any other.
       return {
         id: `seed-${index}`,
         title: course.title,
@@ -455,11 +393,12 @@ function generateSeedTrips(): FeedTrip[] {
         authorName: author.name,
         visibility: "public",
         placeIds: course.placeIds,
-        likes: Math.round(80 + avgFame * 8 + (seed % 60)),
-        comments: Math.round(3 + avgFame / 4 + (seed % 12)),
-        saved: Math.round(30 + avgFame * 1.5 + (seed % 100)),
-        rankScore: Math.round(avgFame + (seed % 15)),
+        likes: 0,
+        comments: 0,
+        saved: 0,
+        rankScore: 0,
         isMine: false,
+        isSample: true,
         publishedAt: dateDaysBefore("2026-08-13", index),
       };
     })
