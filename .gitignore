@@ -45,3 +45,7 @@ next-env.d.ts
 
 # local evaluation output of scripts/build-food-pool.mjs (contains third-party ratings: never commit)
 /scripts/.cache/
+
+# Project documents kept beside the code (not part of the app)
+/00.*/
+/.claude/history/
