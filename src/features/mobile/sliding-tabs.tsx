@@ -88,9 +88,9 @@ export function SlidingTabs<T extends string>({ fullWidth = false, onChange, opt
     <div
       className={cn(
         "relative flex gap-1 rounded-full p-1 font-extrabold",
-        // Small (inside a sheet, which is already a reading surface): a plain tinted track, no glass. Glass over glass
-        // blurred and washed the labels out.
-        size === "sm" ? "bg-black/[0.06] text-[0.8125rem] dark:bg-white/10" : "ios-glass text-[0.9375rem]",
+        // The same glass track in both sizes, so the first screen's sheet and the explore tab look like one control.
+        "ios-glass",
+        size === "sm" ? "text-[0.8125rem]" : "text-[0.9375rem]",
         fullWidth ? "w-full" : "shrink-0",
       )}
       ref={containerRef}

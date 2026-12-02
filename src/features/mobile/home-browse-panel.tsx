@@ -200,6 +200,7 @@ export function HomeTrendSheet({
   const tabsGeometryRef = useRef<TabsGeometry | null>(null);
   // The sheet's top while a finger holds it (null otherwise).
   const dragTopRef = useRef<number | null>(null);
+  const frameRequestRef = useRef<number | null>(null);
   // Same for the way back from explore (open -> peek).
   const foldPendingRef = useRef(false);
 
@@ -278,6 +279,8 @@ export function HomeTrendSheet({
 
   // Places the photos for a sheet whose top is at `sheetTop`: between peek and half they travel in proportion (the row
   // rides up with the sheet while they leave it); above half they ride with the sheet in their list places.
+  // Only transforms and opacity change from frame to frame (each element is drawn once at its landing size and scaled),
+  // so the finger never waits on the page being laid out again.
   function placeMorph(sheetTop: number) {
     const tops = stateTops();
     const progress = Math.min(1, Math.max(0, (tops.peek - sheetTop) / Math.max(1, tops.peek - tops.half)));
@@ -285,32 +288,47 @@ export function HomeTrendSheet({
     for (const g of geometryRef.current) {
       const el = morphLayerRef.current?.querySelector<HTMLElement>(`[data-morph="${CSS.escape(g.id)}"]`);
       if (!el) continue;
+      if (el.dataset.sized !== "1") {
+        el.style.width = `${g.to.width}px`;
+        el.style.height = `${g.to.height}px`;
+        el.dataset.sized = "1";
+      }
+      const scale = lerp(g.from.width, g.to.width, progress) / g.to.width;
       const left = lerp(g.from.left, g.to.left, progress);
       const top = lerp(g.from.top + rise, sheetTop + g.to.top, progress);
-      el.style.transform = `translate(${left}px, ${top}px)`;
-      el.style.width = `${lerp(g.from.width, g.to.width, progress)}px`;
-      el.style.height = `${lerp(g.from.height, g.to.height, progress)}px`;
+      el.style.transform = `translate3d(${left}px, ${top}px, 0) scale(${scale})`;
       const badge = el.querySelector<HTMLElement>("[data-morph-badge]");
       if (badge) {
-        badge.style.transform = `translate(${lerp(g.fromBadge.x, g.toBadge.x, progress)}px, ${lerp(g.fromBadge.y, g.toBadge.y, progress)}px)`;
+        // Inside the scaled photo: placed in its units and scaled back, so the circle keeps its size.
+        const bx = lerp(g.fromBadge.x, g.toBadge.x, progress) / scale;
+        const by = lerp(g.fromBadge.y, g.toBadge.y, progress) / scale;
+        badge.style.transform = `translate3d(${bx}px, ${by}px, 0) scale(${1 / scale})`;
       }
     }
     const title = titleGeometryRef.current;
     const titleEl = morphLayerRef.current?.querySelector<HTMLElement>("[data-morph-title]");
     if (title && titleEl) {
+      if (titleEl.dataset.sized !== "1") {
+        titleEl.style.fontSize = `${title.to.size}px`;
+        titleEl.dataset.sized = "1";
+      }
       // Above half the title also slides right into explore's place beside the back button.
       const openShare = Math.min(1, Math.max(0, (tops.half - sheetTop) / Math.max(1, tops.half)));
       const left = lerp(title.from.left, title.to.left, progress) + OPEN_TITLE_SHIFT * openShare;
       const top = lerp(title.from.top + rise, sheetTop + title.to.top, progress);
-      titleEl.style.transform = `translate(${left}px, ${top}px)`;
+      const scale = lerp(title.from.size, title.to.size, progress) / title.to.size;
+      titleEl.style.transform = `translate3d(${left}px, ${top}px, 0) scale(${scale})`;
       titleEl.style.visibility = "visible";
-      titleEl.style.fontSize = `${lerp(title.from.size, title.to.size, progress)}px`;
     }
     const tabs = tabsGeometryRef.current;
     const tabsEl = morphLayerRef.current?.querySelector<HTMLElement>("[data-morph-tabs]");
     if (tabs && tabsEl) {
-      tabsEl.style.transform = `translate(${lerp(tabs.from.left, tabs.to.left, progress)}px, ${lerp(tabs.from.top + rise, sheetTop + tabs.to.top, progress)}px)`;
-      tabsEl.style.width = `${lerp(tabs.from.width, tabs.to.width, progress)}px`;
+      if (tabsEl.dataset.sized !== "1") {
+        tabsEl.style.width = `${tabs.from.width}px`;
+        tabsEl.dataset.sized = "1";
+      }
+      const scale = lerp(1, tabs.to.width / tabs.from.width, progress);
+      tabsEl.style.transform = `translate3d(${lerp(tabs.from.left, tabs.to.left, progress)}px, ${lerp(tabs.from.top + rise, sheetTop + tabs.to.top, progress)}px, 0) scale(${scale})`;
       tabsEl.style.visibility = "visible";
     }
     // The screen behind blurs as the sheet rises.
@@ -330,6 +348,10 @@ export function HomeTrendSheet({
 
   // Lets the sheet and the photos glide to a resting state, then leaves the layout to the state's classes.
   function settleTo(target: TrendSheetMode) {
+    if (frameRequestRef.current !== null) {
+      window.cancelAnimationFrame(frameRequestRef.current);
+      frameRequestRef.current = null;
+    }
     const sheet = sheetRef.current;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const hasMorph = geometryRef.current.length > 0 && !reduce;
@@ -411,6 +433,7 @@ export function HomeTrendSheet({
     moved: boolean;
   } | null>(null);
   function currentTop() {
+    if (dragTopRef.current !== null) return dragTopRef.current;
     const sheet = sheetRef.current;
     return sheet ? new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42 : 0;
   }
@@ -455,11 +478,20 @@ export function HomeTrendSheet({
     if (top > tops.tucked) top = tops.tucked + (top - tops.tucked) * 0.2;
     if (top < 0) top *= 0.2;
     dragTopRef.current = top;
-    sheet.style.transform = `translateY(${top}px)`;
-    if (geometryRef.current.length > 0) {
-      placeMorph(top);
-    } else if (backdropRef.current) {
-      backdropRef.current.style.opacity = String(Math.min(1, Math.max(0, (tops.peek - top) / Math.max(1, tops.peek))));
+    // At most one update per frame (pointer events can come faster than the screen refreshes).
+    if (frameRequestRef.current === null) {
+      frameRequestRef.current = window.requestAnimationFrame(() => {
+        frameRequestRef.current = null;
+        const latest = dragTopRef.current;
+        const current = sheetRef.current;
+        if (latest === null || !current) return;
+        current.style.transform = `translate3d(0, ${latest}px, 0)`;
+        if (geometryRef.current.length > 0) {
+          placeMorph(latest);
+        } else if (backdropRef.current) {
+          backdropRef.current.style.opacity = String(Math.min(1, Math.max(0, (tops.peek - latest) / Math.max(1, tops.peek))));
+        }
+      });
     }
   }
 
@@ -516,6 +548,7 @@ export function HomeTrendSheet({
   }, [mode, morphItems.length]);
 
   const sorts: { value: HomeBrowseSort; label: string }[] = [
+    // Short labels in the sheet (실시간 / 주간); the explore tab says "실시간 랭킹 / 주간 랭킹".
     { value: "live", label: t("rankingLiveShort") },
     { value: "weekly", label: t("rankingWeeklyShort") },
     ...(showFollowing ? [{ value: "following" as const, label: t("exploreSortFollowing") }] : []),
@@ -696,21 +729,21 @@ export function HomeTrendSheet({
       {morphItems.length > 0 && (
         <div aria-hidden="true" className="trend-morph pointer-events-none absolute inset-0 z-40 overflow-hidden" ref={morphLayerRef}>
           {/* The tabs in transit (a still copy: the real ones wait at both ends). Invisible until placed. */}
-          <div className="invisible absolute left-0 top-0" data-morph-tabs>
+          <div className="invisible absolute left-0 top-0 origin-top-left" data-morph-tabs>
             <SlidingTabs fullWidth onChange={() => {}} options={sorts.map((entry) => ({ value: entry.value, label: entry.label }))} size="sm" value={activeSort} />
           </div>
           {/* Invisible until placed (placeMorph shows it when the title is travelling too). */}
-          <span className="invisible absolute left-0 top-0 whitespace-nowrap font-extrabold leading-7 tracking-tight text-foreground" data-morph-title>
+          <span className="invisible absolute left-0 top-0 origin-top-left whitespace-nowrap font-extrabold leading-7 tracking-tight text-foreground" data-morph-title>
             {t("homeBrowseTitle")}
           </span>
           {morphItems.map((item) => (
-            <div className="trend-morph-photo absolute left-0 top-0" data-morph={item.id} key={item.id}>
+            <div className="trend-morph-photo absolute left-0 top-0 origin-top-left" data-morph={item.id} key={item.id}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img alt="" className="block h-full w-full rounded-2xl object-cover shadow-[0_8px_20px_rgba(15,23,42,0.18)]" src={item.src} />
               {item.rank !== null && (
                 <span
                   className={cn(
-                    "absolute left-0 top-0 grid h-6 w-6 place-items-center rounded-full text-xs font-extrabold text-white ring-2 ring-white/80",
+                    "absolute left-0 top-0 grid h-6 w-6 origin-top-left place-items-center rounded-full text-xs font-extrabold text-white ring-2 ring-white/80",
                     item.rank === 1 ? "bg-primary" : "bg-muted",
                   )}
                   data-morph-badge

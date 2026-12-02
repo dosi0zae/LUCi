@@ -1560,11 +1560,7 @@ button.ios-card:not(:disabled):active {
 .trend-morph--settling [data-morph-badge],
 .trend-morph--settling [data-morph-title],
 .trend-morph--settling [data-morph-tabs] {
-  transition:
-    transform 440ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 440ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 440ms cubic-bezier(0.22, 1, 0.36, 1),
-    font-size 440ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 440ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .trend-face--settling {
