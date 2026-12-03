@@ -1241,7 +1241,6 @@ export function MobileAppShell() {
         { value: "live", label: morphLabel(t("rankingLive"), t("rankingLiveShort")) },
         { value: "all", label: t("exploreSortAll") },
         { value: "weekly", label: morphLabel(t("rankingWeekly"), t("rankingWeeklyShort")) },
-        ...(community.enabled && accountLinked ? [{ value: "following" as const, label: t("exploreSortFollowing") }] : []),
       ]}
       value={exploreSort}
     />
@@ -3214,7 +3213,8 @@ export function MobileAppShell() {
             onToggleLike={toggleLike}
             onToggleSave={toggleSave}
             savedIds={savedIds}
-            showFollowing={community.enabled && accountLinked}
+            // 팔로잉 is off the tabs for now (the user found four tabs cramped); its feed code stays for later.
+            showFollowing={false}
             trips={allTrips}
           />
         )}
