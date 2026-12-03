@@ -111,6 +111,7 @@ export function SlidingTabs<T extends string>({ fullWidth = false, onChange, opt
             option.value === value ? "text-white" : "text-muted-strong hover:text-primary",
           )}
           aria-label={option.ariaLabel}
+          data-value={option.value}
           key={option.value}
           onClick={() => onChange(option.value)}
           ref={(element) => {

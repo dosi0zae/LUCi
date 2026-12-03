@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowLeftIcon, CompassIcon } from "@/components/layout/app-icons";
 import { useLocale, useT } from "@/features/mobile/i18n/i18n-context";
 import { getTripCoverPlace, localizePlace, localizeTrip, type FeedTrip } from "@/features/mobile/mobile-data";
@@ -26,7 +26,8 @@ import { cn } from "@/lib/utils";
 // way up (no expand icon). Coming back from explore plays it backwards. The terms / privacy links sit in a strip of
 // their own below the sheet while it rests low.
 
-export type HomeBrowseSort = "live" | "weekly" | "following";
+// 전체 only in the list (half / open), where the sheet wears explore's own tabs; the row has the rankings only.
+export type HomeBrowseSort = "live" | "all" | "weekly" | "following";
 export type TrendSheetMode = "tucked" | "peek" | "half" | "open";
 
 const ROW_COUNT = 10;
@@ -51,13 +52,35 @@ type MorphGeometry = {
 type MorphItem = { id: string; src: string; rank: number | null };
 // The "탐색" title: from the row face's heading to the list face's, relative to the sheet's top (row: as at peek).
 type TitleGeometry = { from: { left: number; top: number; size: number }; to: { left: number; top: number; size: number } };
-// The 실시간 / 주간 tabs: from the row face to the list face's slot, relative to the sheet's top (row: as at peek).
-type TabsGeometry = { from: { left: number; top: number; width: number }; to: { left: number; top: number; width: number } };
-// How far the list face's title moves right once fully open (room for explore's back button: pl-14).
-const OPEN_TITLE_SHIFT = 56;
+// The tabs' shape in one place: the track and each option's button (left: in the frame; top: from the sheet's top,
+// which holds wherever the sheet is, since everything rides with it), and the label size.
+type TabsShape = { track: Box; buttons: Record<string, Box>; font: number; long: boolean };
+// Two shapes: the row's small tabs and the list's tabs, which are explore's own (same options, size and place from half
+// on). The travelling tabs change shape between them (sizes, positions, short to long labels, 전체 growing in).
+type TabsGeometry = { row: TabsShape; list: TabsShape };
+const TAB_VALUES = ["live", "all", "weekly", "following"] as const;
+// The travelling labels are drawn at explore's size and scaled down for the small tabs.
+const TAB_BASE_FONT = 15;
+
+function mixBox(a: Box, b: Box, p: number): Box {
+  return { left: lerp(a.left, b.left, p), top: lerp(a.top, b.top, p), width: lerp(a.width, b.width, p), height: lerp(a.height, b.height, p) };
+}
+
+// An option's button in a shape. One the shape lacks (전체 in the small tabs) is a zero-width point between its
+// neighbours, so it grows out from between them.
+function tabBox(shape: TabsShape, value: string): { box: Box; shown: number } {
+  const own = shape.buttons[value];
+  if (own) return { box: own, shown: 1 };
+  const index = TAB_VALUES.indexOf(value as (typeof TAB_VALUES)[number]);
+  const before = TAB_VALUES.slice(0, index).reverse().map((v) => shape.buttons[v]).find(Boolean);
+  const after = TAB_VALUES.slice(index + 1).map((v) => shape.buttons[v]).find(Boolean);
+  const x0 = before ? before.left + before.width : shape.track.left;
+  const x1 = after ? after.left : shape.track.left + shape.track.width;
+  return { box: { left: (x0 + x1) / 2, top: shape.track.top + 4, width: 0, height: shape.track.height - 8 }, shown: 0 };
+}
 
 function peekPx() {
-  return Math.min(300, Math.max(76, window.innerHeight - 540)) + LEGAL_STRIP_PX;
+  return Math.min(300, Math.max(76, window.innerHeight - 450)) + LEGAL_STRIP_PX;
 }
 
 function lerp(a: number, b: number, p: number) {
@@ -66,7 +89,7 @@ function lerp(a: number, b: number, p: number) {
 
 export function HomeTrendSheet({
   trips,
-  explorePreviewTabs,
+  tasteOrder,
   followingHandles,
   showFollowing,
   mode,
@@ -84,8 +107,8 @@ export function HomeTrendSheet({
   onToggleSave,
 }: {
   trips: FeedTrip[];
-  // The explore screen's own tab bar, shown once the sheet is fully open so nothing changes at the hand-over.
-  explorePreviewTabs: ReactNode;
+  // The courses in explore's 전체 order (by the person's taste), for 전체 in the list.
+  tasteOrder: FeedTrip[];
   followingHandles: string[];
   showFollowing: boolean;
   mode: TrendSheetMode;
@@ -118,6 +141,9 @@ export function HomeTrendSheet({
   // Exactly the explore tab's order for the same sort (its comparators), so the list here and the real tab show the
   // same cards in the same places. The row leaves the person's own courses out.
   const exploreOrder = useMemo(() => {
+    if (activeSort === "all") {
+      return tasteOrder;
+    }
     if (activeSort === "following") {
       const followed = new Set(followingHandles);
       return trips
@@ -128,7 +154,13 @@ export function HomeTrendSheet({
       return [...trips].sort((a, b) => b.rankScore - a.rankScore || b.likes + b.saved - (a.likes + a.saved));
     }
     return [...trips].sort((a, b) => b.likes + b.saved + b.comments - (a.likes + a.saved + a.comments));
-  }, [trips, followingHandles, activeSort]);
+  }, [trips, tasteOrder, followingHandles, activeSort]);
+  // 전체 has no tab in the row: back to the live ranking once the sheet is down there again.
+  useEffect(() => {
+    if (activeSort === "all" && (mode === "peek" || mode === "tucked")) {
+      onSortChange("live");
+    }
+  }, [activeSort, mode, onSortChange]);
   const ordered = useMemo(() => exploreOrder.filter((trip) => !trip.isMine), [exploreOrder]);
 
   const sheetRef = useRef<HTMLElement>(null);
@@ -253,27 +285,30 @@ export function HomeTrendSheet({
     if (rowTitle && listTitle && items.length > 0) {
       const a = rowTitle.getBoundingClientRect();
       const b = listTitle.getBoundingClientRect();
-      const listShift = mode === "open" ? OPEN_TITLE_SHIFT : 0;
       titleGeometryRef.current = {
         from: { left: a.left - frameBox.left, top: a.top - sheetBox.top + stateTops().peek, size: parseFloat(getComputedStyle(rowTitle).fontSize) },
-        to: { left: b.left - frameBox.left - listShift, top: b.top - sheetBox.top, size: parseFloat(getComputedStyle(listTitle).fontSize) },
+        to: { left: b.left - frameBox.left, top: b.top - sheetBox.top, size: parseFloat(getComputedStyle(listTitle).fontSize) },
       };
     } else {
       titleGeometryRef.current = null;
     }
     // So do the tabs.
-    const rowTabs = rowFaceRef.current?.querySelector<HTMLElement>("[data-trend-tabs]");
-    const listTabs = listFaceRef.current?.querySelector<HTMLElement>("[data-trend-tabs]");
-    if (rowTabs && listTabs && items.length > 0) {
-      const a = rowTabs.getBoundingClientRect();
-      const b = listTabs.getBoundingClientRect();
-      tabsGeometryRef.current = {
-        from: { left: a.left - frameBox.left, top: a.top - sheetBox.top + stateTops().peek, width: a.width },
-        to: { left: b.left - frameBox.left, top: b.top - sheetBox.top, width: b.width },
-      };
-    } else {
-      tabsGeometryRef.current = null;
-    }
+    const readShape = (holder: Element | null | undefined, long: boolean): TabsShape | null => {
+      const list = holder?.querySelector<HTMLElement>('[role="tablist"]');
+      if (!list) return null;
+      const rel = (r: DOMRect): Box => ({ left: r.left - frameBox.left, top: r.top - sheetBox.top, width: r.width, height: r.height });
+      const buttons: Record<string, Box> = {};
+      for (const button of list.querySelectorAll<HTMLElement>("[data-value]")) {
+        const r = button.getBoundingClientRect();
+        const track = list.getBoundingClientRect();
+        // The highlight's box for this option (it spans the track's height inside its padding).
+        buttons[button.dataset.value ?? ""] = { left: r.left - frameBox.left, top: track.top - sheetBox.top + 4, width: r.width, height: track.height - 8 };
+      }
+      return { track: rel(list.getBoundingClientRect()), buttons, font: parseFloat(getComputedStyle(list).fontSize), long };
+    };
+    const rowShape = readShape(rowFaceRef.current?.querySelector("[data-trend-tabs]"), false);
+    const listShape = readShape(listFaceRef.current?.querySelector("[data-trend-tabs]"), true);
+    tabsGeometryRef.current = rowShape && listShape && items.length > 0 ? { row: rowShape, list: listShape } : null;
     return items;
   }
 
@@ -312,9 +347,8 @@ export function HomeTrendSheet({
         titleEl.style.fontSize = `${title.to.size}px`;
         titleEl.dataset.sized = "1";
       }
-      // Above half the title also slides right into explore's place beside the back button.
-      const openShare = Math.min(1, Math.max(0, (tops.half - sheetTop) / Math.max(1, tops.half)));
-      const left = lerp(title.from.left, title.to.left, progress) + OPEN_TITLE_SHIFT * openShare;
+      // Lands straight in explore's place beside the back button (the list face has it there from half on).
+      const left = lerp(title.from.left, title.to.left, progress);
       const top = lerp(title.from.top + rise, sheetTop + title.to.top, progress);
       const scale = lerp(title.from.size, title.to.size, progress) / title.to.size;
       titleEl.style.transform = `translate3d(${left}px, ${top}px, 0) scale(${scale})`;
@@ -323,17 +357,37 @@ export function HomeTrendSheet({
     const tabs = tabsGeometryRef.current;
     const tabsEl = morphLayerRef.current?.querySelector<HTMLElement>("[data-morph-tabs]");
     if (tabs && tabsEl) {
-      if (tabsEl.dataset.sized !== "1") {
-        tabsEl.style.width = `${tabs.from.width}px`;
-        tabsEl.dataset.sized = "1";
+      // Row's small tabs -> explore's tabs on the way to half (above half they ride with the sheet as they are).
+      const [a, b, p] = [tabs.row, tabs.list, progress];
+      const place = (el: HTMLElement | null, box: Box) => {
+        if (!el) return;
+        el.style.transform = `translate3d(${box.left}px, ${box.top + sheetTop}px, 0)`;
+        el.style.width = `${box.width}px`;
+        el.style.height = `${box.height}px`;
+      };
+      place(tabsEl.querySelector<HTMLElement>("[data-morph-track]"), mixBox(a.track, b.track, p));
+      const pill = tabBox(a, activeSort).box;
+      place(tabsEl.querySelector<HTMLElement>("[data-morph-pill]"), mixBox(pill, tabBox(b, activeSort).box, p));
+      const font = lerp(a.font, b.font, p) / TAB_BASE_FONT;
+      const long = lerp(a.long ? 1 : 0, b.long ? 1 : 0, p);
+      for (const label of tabsEl.querySelectorAll<HTMLElement>("[data-morph-label]")) {
+        const value = label.dataset.morphLabel ?? "";
+        const from = tabBox(a, value);
+        const to = tabBox(b, value);
+        const box = mixBox(from.box, to.box, p);
+        const shown = lerp(from.shown, to.shown, p);
+        label.style.transform = `translate3d(${box.left + box.width / 2}px, ${box.top + box.height / 2 + sheetTop}px, 0) scale(${font * (0.6 + 0.4 * shown)})`;
+        label.style.opacity = String(shown);
+        const [shortText, longText] = label.querySelectorAll<HTMLElement>("[data-morph-text]");
+        // One after the other (overlapped, "실시간" over "실시간 랭킹" read as a smudge).
+        if (shortText) shortText.style.opacity = String(Math.max(0, 1 - long * 2));
+        if (longText) longText.style.opacity = String(Math.max(0, long * 2 - 1));
       }
-      const scale = lerp(1, tabs.to.width / tabs.from.width, progress);
-      tabsEl.style.transform = `translate3d(${lerp(tabs.from.left, tabs.to.left, progress)}px, ${lerp(tabs.from.top + rise, sheetTop + tabs.to.top, progress)}px, 0) scale(${scale})`;
       tabsEl.style.visibility = "visible";
     }
-    // The screen behind blurs as the sheet rises.
+    // The screen behind frosts over as the sheet rises (fully by half).
     if (backdropRef.current) {
-      backdropRef.current.style.opacity = String(Math.min(1, Math.max(0, (tops.peek - sheetTop) / Math.max(1, tops.peek))));
+      backdropRef.current.style.opacity = String(Math.min(1, Math.max(0, (tops.peek - sheetTop) / Math.max(1, tops.peek - tops.half))));
     }
     // The row face hands over to the list face as the photos travel.
     if (rowFaceRef.current) rowFaceRef.current.style.opacity = String(Math.max(0, 1 - progress * 1.8));
@@ -379,7 +433,8 @@ export function HomeTrendSheet({
         setMorphItems([]);
         clearInlineMotion();
       },
-      hasMorph ? SETTLE_MS : 0,
+      // Opening: the travelling pieces stay until the explore tab has taken over (its tabs then show the same choice).
+      hasMorph ? (target === "open" ? TREND_HANDOVER_MS + 60 : SETTLE_MS) : 0,
     );
   }
 
@@ -489,7 +544,7 @@ export function HomeTrendSheet({
         if (geometryRef.current.length > 0) {
           placeMorph(latest);
         } else if (backdropRef.current) {
-          backdropRef.current.style.opacity = String(Math.min(1, Math.max(0, (tops.peek - latest) / Math.max(1, tops.peek))));
+          backdropRef.current.style.opacity = String(Math.min(1, Math.max(0, (tops.peek - latest) / Math.max(1, tops.peek - tops.half))));
         }
       });
     }
@@ -553,11 +608,27 @@ export function HomeTrendSheet({
     { value: "weekly", label: t("rankingWeeklyShort") },
     ...(showFollowing ? [{ value: "following" as const, label: t("exploreSortFollowing") }] : []),
   ];
+  // The list's tabs are explore's own, word for word (실시간 랭킹 / 전체 / 주간 랭킹 / 팔로잉), at explore's size and place,
+  // already at half: nothing changes between half and the full screen.
+  const listSorts: { value: HomeBrowseSort; label: string }[] = [
+    { value: "live", label: t("rankingLive") },
+    { value: "all", label: t("exploreSortAll") },
+    { value: "weekly", label: t("rankingWeekly") },
+    ...(showFollowing ? [{ value: "following" as const, label: t("exploreSortFollowing") }] : []),
+  ];
   const emptyLabel = activeSort === "following" ? t("followingFeedEmpty") : t("exploreEmpty");
-  // The explore tab's own segmented control (same look and gliding highlight), in its small size.
+  // The explore tab's own segmented control (same look and gliding highlight), in its small size. (전체 is not in the
+  // row: while it is chosen in the list the row's highlight stays on 실시간, where the sheet goes back to.)
   const sortTabs = (
-    <SlidingTabs fullWidth onChange={chooseSort} options={sorts.map((entry) => ({ value: entry.value, label: entry.label }))} size="sm" value={activeSort} />
+    <SlidingTabs
+      fullWidth
+      onChange={chooseSort}
+      options={sorts.map((entry) => ({ value: entry.value, label: entry.label }))}
+      size="sm"
+      value={activeSort === "all" ? "live" : activeSort}
+    />
   );
+  const listTabs = <SlidingTabs fullWidth onChange={chooseSort} options={listSorts} value={activeSort} />;
 
   return (
     <>
@@ -663,7 +734,8 @@ export function HomeTrendSheet({
         </div>
 
         {/* The list face (half / open): the explore screen's top. Always rendered (hidden) so the photos' landing places
-            can be measured. In half it has its own handle and the sheet's tabs; once open, explore's back button and tabs. */}
+            can be measured. From half on its title and tabs are explore's, in explore's places; it has its own handle
+            in half and explore's back button once open. */}
         <div
           aria-hidden={!showsList}
           className={cn(
@@ -686,29 +758,24 @@ export function HomeTrendSheet({
             <div className={cn("absolute inset-x-0 top-0 flex justify-center pt-3 transition-opacity duration-300", isOpen ? "opacity-0" : "opacity-100")}>
               <span className="h-1.5 w-11 rounded-full bg-border-strong" />
             </div>
-            {/* The title makes room for explore's back button only once fully open (where the real explore tab has it). */}
-            <div className={cn("flex h-11 items-center transition-[padding] duration-300 [margin-top:env(safe-area-inset-top)]", isOpen ? "pl-14" : "pl-0")}>
+            {/* Already where the explore tab has it (beside the back button) from half on: it does not move again. */}
+            <div className="flex h-11 items-center pl-14 [margin-top:env(safe-area-inset-top)]">
               <p className="text-2xl font-extrabold tracking-tight" data-trend-title>
                 {t("exploreHeading")}
               </p>
             </div>
           </div>
           <div className="relative mx-auto mt-4 h-[3.15rem] w-full max-w-[20rem] shrink-0">
-            <div
-              className={cn("absolute inset-x-0 top-1 transition-opacity duration-300", isOpen ? "pointer-events-none opacity-0" : "opacity-100")}
-              data-trend-tabs
-            >
-              {sortTabs}
-            </div>
-            <div className={cn("absolute inset-0 transition-opacity duration-300", isOpen ? "opacity-100" : "pointer-events-none opacity-0")}>
-              {isOpen && explorePreviewTabs}
+            {/* Explore's tabs, in explore's place, from half on (the travelling tabs turn into them on the way up). */}
+            <div className="absolute inset-0" data-trend-tabs>
+              {listTabs}
             </div>
           </div>
           <div className="mt-4 min-h-0 flex-1 overflow-hidden">
             <TripFeedList
               emptyLabel={emptyLabel}
               likedIds={likedIds}
-              mode={activeSort === "following" ? "explore" : "ranking"}
+              mode={activeSort === "following" || activeSort === "all" ? "explore" : "ranking"}
               onOpenTrip={onOpenTrip}
               onToggleLike={onToggleLike}
               onToggleSave={onToggleSave}
@@ -728,9 +795,30 @@ export function HomeTrendSheet({
       {/* The photos in transit (with their rank circles), in the frame's coordinates. */}
       {morphItems.length > 0 && (
         <div aria-hidden="true" className="trend-morph pointer-events-none absolute inset-0 z-40 overflow-hidden" ref={morphLayerRef}>
-          {/* The tabs in transit (a still copy: the real ones wait at both ends). Invisible until placed. */}
-          <div className="invisible absolute left-0 top-0 origin-top-left" data-morph-tabs>
-            <SlidingTabs fullWidth onChange={() => {}} options={sorts.map((entry) => ({ value: entry.value, label: entry.label }))} size="sm" value={activeSort} />
+          {/* The tabs in transit, in pieces (track, highlight, labels) so they can change shape: the real ones wait at
+              both ends. Invisible until placed. */}
+          <div className="invisible absolute inset-0" data-morph-tabs>
+            <span className="ios-glass absolute left-0 top-0 rounded-full" data-morph-track />
+            <span className="absolute left-0 top-0 rounded-full bg-primary" data-morph-pill />
+            {TAB_VALUES.filter((value) => value !== "following" || showFollowing).map((value) => (
+              <span
+                className={cn(
+                  "absolute left-0 top-0 whitespace-nowrap font-extrabold text-[0.9375rem]",
+                  value === activeSort ? "text-white" : "text-muted-strong",
+                )}
+                data-morph-label={value}
+                key={value}
+              >
+                <span className="absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center">
+                  <span className="col-start-1 row-start-1" data-morph-text>
+                    {sorts.find((entry) => entry.value === value)?.label ?? t("exploreSortAll")}
+                  </span>
+                  <span className="col-start-1 row-start-1" data-morph-text>
+                    {listSorts.find((entry) => entry.value === value)?.label}
+                  </span>
+                </span>
+              </span>
+            ))}
           </div>
           {/* Invisible until placed (placeMorph shows it when the title is travelling too). */}
           <span className="invisible absolute left-0 top-0 origin-top-left whitespace-nowrap font-extrabold leading-7 tracking-tight text-foreground" data-morph-title>

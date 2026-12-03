@@ -1376,20 +1376,14 @@ button.ios-card:not(:disabled):active {
   transform: translateY(var(--logo-fly-y, 0px)) scale(0.5);
 }
 
-.hero-head-title,
-.hero-head-sub {
+.hero-head-title {
   transition:
     opacity 340ms ease-out var(--back-delay, 160ms),
     transform 520ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--back-delay, 160ms),
     filter 340ms ease-out var(--back-delay, 160ms);
 }
 
-.hero-head-sub {
-  --back-delay: 260ms;
-}
-
-.hero-root[data-focus="true"] .hero-head-title,
-.hero-root[data-focus="true"] .hero-head-sub {
+.hero-root[data-focus="true"] .hero-head-title {
   opacity: 0;
   transform: translateY(-1.25rem) scale(0.94);
   filter: blur(6px);
@@ -1397,10 +1391,6 @@ button.ios-card:not(:disabled):active {
     opacity 200ms ease-in var(--out-delay, 0ms),
     transform 280ms ease-in var(--out-delay, 0ms),
     filter 200ms ease-in var(--out-delay, 0ms);
-}
-
-.hero-root[data-focus="true"] .hero-head-sub {
-  --out-delay: 50ms;
 }
 
 /* The terms / privacy row under "바로 탐색하기" stays where it is (no layout change, so nothing rides up with the
@@ -1426,7 +1416,7 @@ button.ios-card:not(:disabled):active {
    never fights the entrance); while its handle is dragged it follows the finger (translate set inline). */
 .trend-sheet {
   /* Both include the 34 px terms strip under the sheet (see .trend-legal). */
-  --trend-peek: calc(clamp(76px, calc(100dvh - 540px), 300px) + 34px);
+  --trend-peek: calc(clamp(76px, calc(100dvh - 450px), 300px) + 34px);
   --trend-tucked: 118px;
   /* The sheet is as tall as the screen and is moved, not resized: a transform glides on the compositor, while animating
      its top edge made every frame lay the page out again (the stutter). */
@@ -1531,18 +1521,19 @@ button.ios-card:not(:disabled):active {
   pointer-events: none;
 }
 
-/* Behind the sheet: the first screen blurs and dims as the sheet rises. */
+/* Behind the sheet: the first screen frosts over as the sheet rises, like the glass of the side menu (the same tint, blur
+   and saturation). Fully frosted from half on: a half-faded blur showed the sharp screen and its blurred copy at once. */
 .trend-backdrop {
   pointer-events: none;
   opacity: 0;
-  background: rgba(15, 23, 42, 0.14);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: var(--panel-frost);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
   transition: opacity 440ms ease;
 }
 
 .trend-backdrop--half {
-  opacity: 0.6;
+  opacity: 1;
   pointer-events: auto;
 }
 
@@ -1558,9 +1549,27 @@ button.ios-card:not(:disabled):active {
 /* After letting go: the photos, their rank circles and the two faces finish with the sheet's own easing. */
 .trend-morph--settling .trend-morph-photo,
 .trend-morph--settling [data-morph-badge],
-.trend-morph--settling [data-morph-title],
-.trend-morph--settling [data-morph-tabs] {
+.trend-morph--settling [data-morph-title] {
   transition: transform 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The travelling track is glass, and .ios-glass eases its transform (150 ms, for pressed buttons): the track then glided in
+   from the frame's corner each time it appeared, dropping from the top of the screen. It follows the finger exactly;
+   only settling (below, later in the file so it wins) eases it. */
+.trend-morph [data-morph-track] {
+  transition: none;
+}
+
+/* The travelling tabs change shape on the way: the track and the highlight resize, the labels move and swap text. */
+.trend-morph--settling [data-morph-track],
+.trend-morph--settling [data-morph-pill],
+.trend-morph--settling [data-morph-label],
+.trend-morph--settling [data-morph-text] {
+  transition:
+    transform 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 300ms ease;
 }
 
 .trend-face--settling {
@@ -1570,6 +1579,28 @@ button.ios-card:not(:disabled):active {
 .trend-explore--in {
   opacity: 1;
   transition: opacity 240ms ease 200ms;
+}
+
+/* Explore reached through the sheet: its search box (and the gradient it sits on) rises in once the sheet has handed over. */
+.explore-dock--rise {
+  animation: explore-dock-fade 420ms ease both;
+}
+
+.explore-dock--rise > * {
+  animation: explore-dock-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+}
+
+@keyframes explore-dock-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes explore-dock-rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(100% + 1.25rem));
+  }
 }
 
 @keyframes trend-sheet-in {
@@ -1585,7 +1616,9 @@ button.ios-card:not(:disabled):active {
   .trend-sheet,
   .trend-face,
   .trend-body,
-  .trend-explore {
+  .trend-explore,
+  .explore-dock--rise,
+  .explore-dock--rise > * {
     animation: none;
     transition: none;
   }
@@ -1611,10 +1644,8 @@ button.ios-card:not(:disabled):active {
   .hero-search form,
   .hero-logo-fly,
   .hero-head-title,
-  .hero-head-sub,
   .hero-root[data-focus="true"] .hero-logo-fly,
-  .hero-root[data-focus="true"] .hero-head-title,
-  .hero-root[data-focus="true"] .hero-head-sub {
+  .hero-root[data-focus="true"] .hero-head-title {
     transition: none;
   }
 

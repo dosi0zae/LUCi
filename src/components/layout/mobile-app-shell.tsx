@@ -110,7 +110,7 @@ import { signOutOfServer, useAccountSync } from "@/features/mobile/account-sync"
 import { useCommunity, withStats } from "@/features/mobile/community";
 import { readView, writeView } from "@/features/mobile/view-restore";
 import { ProfileEditSheet, type OwnProfile } from "@/features/mobile/profile-edit-sheet";
-import { HomeTrendSheet, type TrendSheetMode } from "@/features/mobile/home-browse-panel";
+import { HomeTrendSheet, type HomeBrowseSort, type TrendSheetMode } from "@/features/mobile/home-browse-panel";
 
 // There's no bottom tab bar: home is the base screen, explore opens from a floating
 // button on it, and profile from the avatar in its top-right corner. Ranking lives inside
@@ -186,6 +186,23 @@ function median(values: number[]): number {
   return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
 }
 
+// Explore's 전체 order: the person's own courses first (newest first: their ids carry the time they were saved), then
+// the rest by taste. (The two rankings are not touched: a number there says how popular a course is.)
+function orderByTaste(trips: FeedTrip[], taste: TasteProfile): FeedTrip[] {
+  return trips
+    .map((trip) => ({ trip, score: tasteScore(trip, taste) }))
+    .sort((a, b) => {
+      if (a.trip.isMine !== b.trip.isMine) {
+        return a.trip.isMine ? -1 : 1;
+      }
+      if (a.trip.isMine) {
+        return b.trip.id.localeCompare(a.trip.id);
+      }
+      return b.score - a.score || b.trip.publishedAt.localeCompare(a.trip.publishedAt);
+    })
+    .map((entry) => entry.trip);
+}
+
 export function MobileAppShell() {
   useDragScroll();
   const t = useT();
@@ -214,8 +231,8 @@ export function MobileAppShell() {
   // True while explore was reached through the sheet: going back then folds the sheet down out of the full screen.
   const [exploreFromTrend, setExploreFromTrend] = useState(false);
   const [trendUnfolding, setTrendUnfolding] = useState(false);
-  // The sheet's ranking (실시간 / 주간 / 팔로잉), kept here so it survives the trip to explore and back.
-  const [trendSort, setTrendSort] = useState<"live" | "weekly" | "following">("live");
+  // The sheet's choice (실시간 / 주간 / 팔로잉, and 전체 in its list), kept here so it survives the trip to explore and back.
+  const [trendSort, setTrendSort] = useState<HomeBrowseSort>("live");
   const [prevActiveTab, setPrevActiveTab] = useState<TabId>(activeTab);
   const [tabSlideClass, setTabSlideClass] = useState("tab-slide-in-right");
   // Once the person has left the first screen, coming back to it shows it at once: the staggered rise (logo, then
@@ -1270,21 +1287,14 @@ export function MobileAppShell() {
     if (normalizedExploreQuery && aiSearchIds && aiSearchIds.length > 0) {
       return matching;
     }
-    // The user's own courses come first (newest first: their ids carry the time they were saved), then the rest by
-    // taste. The two rankings ("live", "weekly") are not touched: a number there says how popular a course is.
-    return matching
-      .map((trip) => ({ trip, score: tasteScore(trip, tasteSnapshot) }))
-      .sort((a, b) => {
-        if (a.trip.isMine !== b.trip.isMine) {
-          return a.trip.isMine ? -1 : 1;
-        }
-        if (a.trip.isMine) {
-          return b.trip.id.localeCompare(a.trip.id);
-        }
-        return b.score - a.score || b.trip.publishedAt.localeCompare(a.trip.publishedAt);
-      })
-      .map((entry) => entry.trip);
+    return orderByTaste(matching, tasteSnapshot);
   }, [allTrips, normalizedExploreQuery, aiSearchIds, exploreSort, tasteSnapshot, community.followingHandles]);
+  // 전체 for the first screen's 탐색 sheet: the same order explore will show (its snapshot is taken from the same
+  // likes and saves when the sheet hands over).
+  const homeTasteOrder = useMemo(
+    () => orderByTaste(allTrips, buildTasteProfile({ likedTrips, savedTrips, savedPlaces: bookmarkedPlaces })),
+    [allTrips, likedTrips, savedTrips, bookmarkedPlaces],
+  );
 
   // Best-effort current position, used as the default anchor whenever a search doesn't
   // name its own area — never blocks the search on a slow/denied permission prompt.
@@ -2476,12 +2486,12 @@ export function MobileAppShell() {
                   />
                 </div>
 
-                <div className="relative z-10 px-5 pt-[3.75rem] text-center">
+                <div className="relative z-10 px-5 pt-10 text-center">
                   {/* While the box is in use nothing in the layout moves (on iOS the keyboard makes the browser pan
                       the page itself, and anything the page does to the layout at the same time fights that pan
                       and judders). Only transforms and opacity: the logo shrinks to half size and travels down to
                       sit just above the box (--logo-fly-y is measured when the box gets focus), while the title
-                      and subtitle scatter upward one after the other. Leaving the box plays it all backwards. */}
+                      scatters upward. Leaving the box plays it all backwards. */}
                   <div className={cn("relative z-10 py-1 [--rise:0ms]", heroBaseDelay === 0 && "hero-rise")}>
                     <div className="hero-logo-fly">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -2493,14 +2503,9 @@ export function MobileAppShell() {
                       {t("heroTitle")}
                     </h1>
                   </div>
-                  <div aria-hidden={isHeroSearchFocused} className="hero-head-sub">
-                    <p className="hero-rise mx-auto mt-4 max-w-[20.5rem] whitespace-pre-line break-keep text-base leading-7 text-muted [--rise:220ms]">
-                      {t("heroSubtitle")}
-                    </p>
-                  </div>
 
                   <div
-                    className="hero-search hero-rise relative mt-8 text-left [--rise:330ms]"
+                    className="hero-search hero-rise relative mt-7 text-left [--rise:220ms]"
                     onBlurCapture={(event) => {
                       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
                         setIsHeroSearchFocused(false);
@@ -3161,7 +3166,7 @@ export function MobileAppShell() {
               trendUnfolding && (exploreSort === "live" || exploreSort === "weekly" || exploreSort === "following") ? exploreSort : trendSort
             }
             onSortChange={setTrendSort}
-            explorePreviewTabs={exploreTabs}
+            tasteOrder={homeTasteOrder}
             followingHandles={community.followingHandles}
             hidden={isHeroSearchFocused}
             likedIds={likedIds}
@@ -3261,7 +3266,14 @@ export function MobileAppShell() {
               </div>
             )}
             {activeTab === "explore" && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-background via-background/85 to-transparent px-5 pt-10 [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
+              // Reached through the first screen's sheet (which wears explore's top but not this box), the box and its
+              // gradient rise in once the sheet has handed over, instead of popping up.
+              <div
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-background via-background/85 to-transparent px-5 pt-10 [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]",
+                  exploreFromTrend && "explore-dock--rise",
+                )}
+              >
                 <div className="ios-glass pointer-events-auto flex h-14 items-center gap-2.5 rounded-full px-5">
                   {isAiSearching ? (
                     <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-border-strong border-t-primary" />
