@@ -22,6 +22,7 @@ import { ensureDiningNear, getLoadedDiningPlaces } from "@/features/mobile/dinin
 import { getGoogleMapsUrl, getKakaoMapUrl, getNaverMapUrl } from "@/features/mobile/map-links";
 import { useCategoryLabel, useLocale, useT } from "@/features/mobile/i18n/i18n-context";
 import { cn } from "@/lib/utils";
+import { Toast } from "@/features/mobile/toast";
 
 const CLOSE_ANIMATION_MS = 200;
 const SUMMARY_CACHE_KEY = "tripchain:placeSummaries";
@@ -657,12 +658,7 @@ export function PlaceSheet({
                 <span className="text-[1.0625rem] font-semibold">{t("reserveButton")}</span>
               </Button>
               {reservationMessage && (
-                <p
-                  className="share-toast ios-menu pointer-events-none absolute inset-x-0 bottom-full mb-2 px-4 py-2.5 text-center text-sm font-semibold text-primary"
-                  key={reservationMessage}
-                >
-                  {reservationMessage}
-                </p>
+                <Toast className="absolute bottom-full left-0 mb-2.5 w-max max-w-[18rem]" message={reservationMessage} tone="notice" />
               )}
             </div>
           )}

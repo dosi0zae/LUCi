@@ -10,7 +10,11 @@ import { readSession } from "@/lib/server/session";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const userId = isDbConfigured() ? readSession(request) : null;
+  // No database: not a sign-in problem (the app stays device-only and must not ask anyone to sign in again).
+  if (!isDbConfigured()) {
+    return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  }
+  const userId = readSession(request);
   if (!userId) {
     return NextResponse.json({ error: "not_signed_in" }, { status: 401 });
   }

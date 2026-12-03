@@ -96,6 +96,9 @@ export function useAccountSync({
 }) {
   // "linked" = the server accepted our session and the device has been brought in line with the account.
   const [linked, setLinked] = useState(false);
+  // Signed in on this device but the server has no session for it (signed in before the database existed, or the
+  // session ran out): nothing is being shared, so the app asks for a fresh sign-in.
+  const [sessionMissing, setSessionMissing] = useState(false);
   const stateRef = useRef(state);
   const lastSentSetsRef = useRef<string | null>(null);
   const syncedTripsRef = useRef<Map<string, string>>(new Map());
@@ -114,8 +117,12 @@ export function useAccountSync({
       let server: ServerState;
       try {
         const response = await fetch("/api/me/state", { cache: "no-store" });
+        if (response.status === 401) {
+          if (!cancelled) setSessionMissing(true);
+          return;
+        }
         if (!response.ok) {
-          return; // no session (signed in before the database existed) or no database: stay device-only
+          return; // no database or the server is down: stay device-only for now
         }
         server = await response.json();
       } catch {
@@ -128,6 +135,9 @@ export function useAccountSync({
       const local = stateRef.current;
       const firstTimeHere = !mergedAccounts().includes(accountSub);
       let next: State;
+      // Courses that only this device had and that did not reach the server: not counted as sent, so the course
+      // sync below tries them again.
+      const failedIds = new Set<string>();
       if (firstTimeHere) {
         // Add what this device has to the account; keep everything from both.
         const serverTripIds = new Set(server.publishedTrips.map((trip) => trip.id));
@@ -151,27 +161,40 @@ export function useAccountSync({
           return;
         }
         for (const trip of localOnlyTrips) {
-          await putTrip(trip);
+          if (!(await putTrip(trip))) failedIds.add(trip.id);
         }
         if (cancelled) {
           return;
         }
         rememberMerged(accountSub);
       } else {
+        // The server is the source of truth, except for courses that exist only here: one that failed to upload
+        // (offline, a session that had run out) is kept and sent again rather than dropped from the device.
+        const serverTripIds = new Set(server.publishedTrips.map((trip) => trip.id));
+        const localOnlyTrips = local.publishedTrips.filter((trip) => trip.isMine && !serverTripIds.has(trip.id));
+        for (const trip of localOnlyTrips) {
+          if (!(await putTrip(trip))) failedIds.add(trip.id);
+        }
+        if (cancelled) {
+          return;
+        }
         next = {
           likedIds: new Set(server.likedIds),
           savedIds: new Set(server.savedIds),
           bookmarkedPlaceIds: new Set(server.bookmarkedPlaceIds),
-          publishedTrips: server.publishedTrips,
+          publishedTrips: [...localOnlyTrips, ...server.publishedTrips],
         };
       }
 
       lastSentSetsRef.current = idSetsBody(next);
-      syncedTripsRef.current = new Map(next.publishedTrips.map((trip) => [trip.id, tripKey(trip)]));
+      syncedTripsRef.current = new Map(
+        next.publishedTrips.filter((trip) => !failedIds.has(trip.id)).map((trip) => [trip.id, tripKey(trip)]),
+      );
       setters.setLikedIds(next.likedIds);
       setters.setSavedIds(next.savedIds);
       setters.setBookmarkedPlaceIds(next.bookmarkedPlaceIds);
       setters.setPublishedTrips(next.publishedTrips);
+      setSessionMissing(false);
       setLinked(true);
     })();
     return () => {
@@ -187,7 +210,11 @@ export function useAccountSync({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLinked(false);
     }
-  }, [isSignedIn, linked]);
+    // Signed out (or about to sign in afresh): a missing session is no longer news.
+    if (!isSignedIn && sessionMissing) {
+      setSessionMissing(false);
+    }
+  }, [isSignedIn, linked, sessionMissing]);
 
   // Id lists: send the whole lists a moment after they change.
   const setsBody = idSetsBody(state);
@@ -239,7 +266,7 @@ export function useAccountSync({
     return () => window.clearTimeout(timer);
   }, [linked, state.publishedTrips]);
 
-  return { linked };
+  return { linked, sessionMissing };
 }
 
 export async function signOutOfServer() {

@@ -1,10 +1,12 @@
 "use client";
 
-import { BookmarkIcon, CommentIcon, HeartIcon } from "@/components/layout/app-icons";
+import { useState } from "react";
+import { BookmarkIcon, CommentIcon, HeartIcon, MoreIcon } from "@/components/layout/app-icons";
 import { MyBadge, SampleBadge } from "@/features/mobile/my-badge";
 import { PopOnActive, RollingNumber } from "@/features/mobile/motion";
 import { PlacePhoto } from "@/features/mobile/place-photo";
-import { getTripCoverPlace, localizePlace, localizeTrip, type FeedTrip } from "@/features/mobile/mobile-data";
+import { getTripCoverPlace, localizePlace, localizeTrip, type FeedTrip, type TripVisibility } from "@/features/mobile/mobile-data";
+import { VisibilityMenuItems } from "@/features/mobile/visibility-menu";
 import { useLocale, useT } from "@/features/mobile/i18n/i18n-context";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +20,8 @@ type TripFeedListProps = {
   onToggleLike: (id: string) => void;
   onToggleSave: (id: string) => void;
   emptyLabel: string;
+  // Given: your own courses get a ⋯ menu on their card to change who can see them.
+  onSetVisibility?: (id: string, visibility: TripVisibility) => void;
 };
 
 export function TripFeedList({
@@ -26,12 +30,18 @@ export function TripFeedList({
   mode,
   onOpenTrip,
   onToggleLike,
+  onSetVisibility,
   onToggleSave,
   savedIds,
   trips,
 }: TripFeedListProps) {
   const t = useT();
   const { locale } = useLocale();
+  // The card whose ⋯ menu is open (one at a time).
+  const [menuTripId, setMenuTripId] = useState<string | null>(null);
+  // The card's menu opens upward from its action row, or downward when the row is near the top of the screen (upward
+  // it would slide under the list's sticky tabs).
+  const [menuOpensUp, setMenuOpensUp] = useState(true);
 
   if (trips.length === 0) {
     return (
@@ -52,7 +62,8 @@ export function TripFeedList({
 
         return (
           <article
-            className="ios-row relative min-w-0 p-4"
+            // The card with its menu open sits above its neighbours, so the menu is not covered by the next card.
+            className={cn("ios-row relative min-w-0 p-4", menuTripId === trip.id ? "z-30" : "z-auto")}
             data-trip-id={trip.id}
             key={trip.id}
           >
@@ -130,6 +141,41 @@ export function TripFeedList({
                 </PopOnActive>
                 <RollingNumber value={(trip.saved + (isSaved ? 1 : 0)).toLocaleString()} />
               </button>
+              {trip.isMine && onSetVisibility && (
+                <div className="relative -my-1.5 -mr-1.5">
+                  <button
+                    aria-expanded={menuTripId === trip.id}
+                    aria-label={t("moreOptionsAria")}
+                    className="grid h-8 w-8 place-items-center rounded-full text-muted-strong transition active:bg-black/5"
+                    onClick={(event) => {
+                      setMenuOpensUp(event.currentTarget.getBoundingClientRect().top > 320);
+                      setMenuTripId((open) => (open === trip.id ? null : trip.id));
+                    }}
+                    type="button"
+                  >
+                    <MoreIcon className="h-4 w-4" />
+                  </button>
+                  {menuTripId === trip.id && (
+                    <>
+                      <button
+                        aria-hidden="true"
+                        className="fixed inset-0 z-10 cursor-default"
+                        onClick={() => setMenuTripId(null)}
+                        tabIndex={-1}
+                        type="button"
+                      />
+                      <div className={cn("action-menu absolute right-0 z-20 w-64 overflow-hidden p-2", menuOpensUp ? "bottom-10" : "top-10")}>
+                        <VisibilityMenuItems
+                          defaultOpen
+                          onChoose={(visibility) => onSetVisibility(trip.id, visibility)}
+                          onDone={() => setMenuTripId(null)}
+                          value={trip.visibility}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </article>
         );

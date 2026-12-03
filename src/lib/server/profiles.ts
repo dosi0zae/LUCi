@@ -33,6 +33,9 @@ export type OwnProfile = {
   handle: string;
   displayName: string;
   googleName: string;
+  // False until the person has been asked for a nickname (the first sign-in asks once). Picking "keep my Google name"
+  // stores an empty nickname, which counts as chosen.
+  nicknameChosen: boolean;
   picture: string | null;
   hasOwnPicture: boolean;
   followers: number;
@@ -54,6 +57,7 @@ export async function readOwnProfile(profileId: string): Promise<OwnProfile | nu
     handle: row.handle ?? (await ensureHandle(profileId)),
     displayName: row.display_name || row.name,
     googleName: row.name,
+    nicknameChosen: row.display_name !== null,
     picture: pictureUrl(row),
     hasOwnPicture: row.has_avatar,
     followers: row.followers,

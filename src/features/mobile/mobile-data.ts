@@ -173,8 +173,10 @@ export type FeedTrip = {
 // Unlike localizePlace, a trip's own title/description isn't reliably Korean (a user
 // may publish in any language), so — unlike places — a "ko" translation is used too
 // when present instead of always falling back to the stored title/description.
+// The author always sees their course exactly as they wrote it (an English title stays English in the Korean app);
+// the translations are for people reading it in another language.
 export function localizeTrip(trip: FeedTrip, locale: Locale): FeedTrip {
-  const translated = trip.translations?.[locale];
+  const translated = trip.isMine ? undefined : trip.translations?.[locale];
   if (!translated) {
     return trip;
   }

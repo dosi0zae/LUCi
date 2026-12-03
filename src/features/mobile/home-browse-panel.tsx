@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import { ArrowLeftIcon, CompassIcon } from "@/components/layout/app-icons";
 import { useLocale, useT } from "@/features/mobile/i18n/i18n-context";
 import { getTripCoverPlace, localizePlace, localizeTrip, type FeedTrip } from "@/features/mobile/mobile-data";
@@ -235,6 +235,8 @@ export function HomeTrendSheet({
   const frameRequestRef = useRef<number | null>(null);
   // Same for the way back from explore (open -> peek).
   const foldPendingRef = useRef(false);
+  // A wheel turned on the row at peek opens with the photos flying, like a drag (they are measured first).
+  const wheelOpenRef = useRef(false);
 
   // The resting tops (in the frame) of each state.
   function stateTops() {
@@ -451,6 +453,13 @@ export function HomeTrendSheet({
       settleTo("peek");
       return;
     }
+    if (wheelOpenRef.current) {
+      wheelOpenRef.current = false;
+      placeMorph(stateTops().peek);
+      morphLayerRef.current?.getBoundingClientRect();
+      settleTo("open");
+      return;
+    }
     placeMorph(dragTopRef.current ?? stateTops().peek);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [morphItems]);
@@ -486,6 +495,10 @@ export function HomeTrendSheet({
     velocity: number;
     pointerId: number;
     moved: boolean;
+    // Started on the list (half): the cards must stay tappable, so the pointer is only captured once it moves, and a
+    // tap does not fold the sheet.
+    fromList?: boolean;
+    startX?: number;
   } | null>(null);
   function currentTop() {
     if (dragTopRef.current !== null) return dragTopRef.current;
@@ -518,8 +531,20 @@ export function HomeTrendSheet({
     drag.lastT = now;
     const dy = event.clientY - drag.startY;
     if (!drag.moved) {
+      // On the cards: a sideways swipe is the row's own scrolling, not the sheet's.
+      if (drag.fromList && drag.startX !== undefined && Math.abs(event.clientX - drag.startX) > Math.max(5, Math.abs(dy))) {
+        dragRef.current = null;
+        return;
+      }
       if (Math.abs(dy) < 5) return;
       drag.moved = true;
+      if (drag.fromList) {
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // capture is a nicety
+        }
+      }
       sheet.classList.add("trend-sheet--dragging");
       // Pulled up from peek: the photos join in (measured where they rest). Pulled down, the row simply goes down.
       if (mode === "peek" && dy < 0 && geometryRef.current.length === 0) {
@@ -559,13 +584,17 @@ export function HomeTrendSheet({
     }
     if (!drag.moved) {
       dragTopRef.current = null;
+      // A tap on a card is the card's (it opens the course).
+      if (drag.fromList) return;
       // A tap on the handle: tucked <-> peek; on the list face, back down to peek.
       onModeChange(mode === "tucked" ? "peek" : mode === "peek" ? "tucked" : "peek");
       return;
     }
-    // Where a flick would carry the sheet, then the nearest resting state to that.
+    // Where a flick would carry the sheet, then the nearest resting state to that. Pushed up from the cards (like
+    // scrolling them), it opens all the way.
     const tops = stateTops();
-    const projected = (dragTopRef.current ?? currentTop()) + drag.velocity * 180;
+    const released = dragTopRef.current ?? currentTop();
+    const projected = released + drag.velocity * 180;
     let target: TrendSheetMode = "peek";
     let best = Infinity;
     for (const name of ["tucked", "peek", "half", "open"] as const) {
@@ -574,6 +603,9 @@ export function HomeTrendSheet({
         best = distance;
         target = name;
       }
+    }
+    if (drag.fromList && released < drag.startTop - 24 && drag.velocity <= 0.2) {
+      target = "open";
     }
     dragTopRef.current = null;
     settleTo(target);
@@ -594,6 +626,54 @@ export function HomeTrendSheet({
     onPointerMove: onHandleMove,
     onPointerUp: onHandleUp,
   };
+
+  // The cards move the sheet too, as if they were scrolled (the row's cards at peek, the list at half): pushed up the
+  // sheet opens into the full screen (where the real explore list scrolls on), pulled down it folds. A mouse wheel
+  // does the same.
+  function onContentDown(event: ReactPointerEvent<HTMLElement>, only: TrendSheetMode) {
+    if (mode !== only) return;
+    const now = performance.now();
+    dragRef.current = {
+      startY: event.clientY,
+      startX: event.clientX,
+      startTop: currentTop(),
+      lastY: event.clientY,
+      lastT: now,
+      velocity: 0,
+      pointerId: event.pointerId,
+      moved: false,
+      fromList: true,
+    };
+  }
+  const rowContentHandlers = {
+    onPointerCancel: onHandleCancel,
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => onContentDown(event, "peek"),
+    onPointerMove: onHandleMove,
+    onPointerUp: onHandleUp,
+  };
+  const listContentHandlers = {
+    onPointerCancel: onHandleCancel,
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => onContentDown(event, "half"),
+    onPointerMove: onHandleMove,
+    onPointerUp: onHandleUp,
+  };
+  const wheelLockRef = useRef(0);
+  function onContentWheel(event: ReactWheelEvent<HTMLElement>) {
+    if (Math.abs(event.deltaY) < 8 || performance.now() < wheelLockRef.current) return;
+    if (mode === "half") {
+      wheelLockRef.current = performance.now() + 700;
+      settleTo(event.deltaY > 0 ? "open" : "peek");
+    } else if (mode === "peek" && event.deltaY > 0) {
+      wheelLockRef.current = performance.now() + 900;
+      const items = geometryRef.current.length === 0 ? measureMorph() : [];
+      if (items.length > 0) {
+        wheelOpenRef.current = true;
+        setMorphItems(items);
+      } else {
+        settleTo("open");
+      }
+    }
+  }
 
   // Not on the first screen's sheet any more (folded down from outside): no stray photos.
   useEffect(() => {
@@ -674,7 +754,12 @@ export function HomeTrendSheet({
             </div>
           </div>
 
-          <div className={cn("trend-body flex min-h-0 flex-1 flex-col px-5", mode === "tucked" && "trend-body--tucked")}>
+          <div
+            // touch-pan-x at peek: the row still scrolls sideways under the finger; an up / down swipe is the sheet's.
+            className={cn("trend-body flex min-h-0 flex-1 flex-col px-5", mode === "tucked" && "trend-body--tucked", mode === "peek" && "touch-pan-x")}
+            onWheel={onContentWheel}
+            {...rowContentHandlers}
+          >
             <div className="mt-4" data-trend-tabs>
               {sortTabs}
             </div>
@@ -771,7 +856,12 @@ export function HomeTrendSheet({
               {listTabs}
             </div>
           </div>
-          <div className="mt-4 min-h-0 flex-1 overflow-hidden">
+          {/* touch-none in half: the finger's swipe is the sheet's, not the page's. */}
+          <div
+            className={cn("mt-4 min-h-0 flex-1 overflow-hidden", mode === "half" && "touch-none")}
+            onWheel={onContentWheel}
+            {...listContentHandlers}
+          >
             <TripFeedList
               emptyLabel={emptyLabel}
               likedIds={likedIds}

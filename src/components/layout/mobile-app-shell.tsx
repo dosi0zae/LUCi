@@ -109,7 +109,8 @@ import { ProfileTab } from "@/features/mobile/profile-tab";
 import { signOutOfServer, useAccountSync } from "@/features/mobile/account-sync";
 import { useCommunity, withStats } from "@/features/mobile/community";
 import { readView, writeView } from "@/features/mobile/view-restore";
-import { ProfileEditSheet, type OwnProfile } from "@/features/mobile/profile-edit-sheet";
+import { MENU_ROW, menuIcon, menuRowTone } from "@/features/mobile/menu-styles";
+import { NicknameSetupSheet, ProfileEditSheet, type OwnProfile } from "@/features/mobile/profile-edit-sheet";
 import { HomeTrendSheet, type HomeBrowseSort, type TrendSheetMode } from "@/features/mobile/home-browse-panel";
 
 // There's no bottom tab bar: home is the base screen, explore opens from a floating
@@ -552,13 +553,27 @@ export function MobileAppShell() {
   }, []);
 
   // Signed in with the database available: mirror likes, saves, bookmarks and courses to the account.
-  const { linked: accountLinked } = useAccountSync({
+  const { linked: accountLinked, sessionMissing } = useAccountSync({
     isSignedIn,
     accountSub: account?.sub ?? null,
     profileLoaded,
     state: { likedIds, savedIds, bookmarkedPlaceIds, publishedTrips },
     setters: { setLikedIds, setSavedIds, setBookmarkedPlaceIds, setPublishedTrips },
   });
+  // Signed in here, but the server has no session for this device (it signed in before the database existed, or the
+  // session ran out): nothing it does reaches others. Sign out on this device and say why next to the sign-in button;
+  // the next sign-in uploads what the device has (its courses stay on the device meanwhile).
+  useEffect(() => {
+    if (!sessionMissing || !isSignedIn) {
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsSignedIn(false);
+    setAccount(null);
+    setOwnProfile(null);
+    setSignInError(t("sessionSignInAgain"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionMissing, isSignedIn]);
 
   // Everyone's public courses and the real like / save / comment numbers (read again on each visit to explore).
   const community = useCommunity({ linked: accountLinked, refreshKey: activeTab === "explore" });
@@ -1073,19 +1088,26 @@ export function MobileAppShell() {
     return badges;
   }, [viewingCategoryPlaces, chainPlaces]);
 
+  // Your own courses carry the name you go by now: a nickname change shows on courses made before it at once (the server
+  // reads the name from the account too, so other people see the change as well).
+  const ownName = isSignedIn ? displayAccount?.name : undefined;
+  const ownTrips = useMemo(
+    () => (ownName ? publishedTrips.map((trip) => (trip.isMine && trip.authorName !== ownName ? { ...trip, authorName: ownName } : trip)) : publishedTrips),
+    [publishedTrips, ownName],
+  );
   const allTrips = useMemo(() => {
     if (community.enabled) {
       // Other people's public courses join the feed; every course shows the real numbers from the database.
-      const known = new Set([...publishedTrips, ...importedTrips].map((trip) => trip.id));
+      const known = new Set([...ownTrips, ...importedTrips].map((trip) => trip.id));
       const others = community.trips.filter((trip) => !known.has(trip.id));
-      return [...publishedTrips, ...importedTrips, ...others, ...seedFeedTrips].map((trip) => withStats(trip, community.stats));
+      return [...ownTrips, ...importedTrips, ...others, ...seedFeedTrips].map((trip) => withStats(trip, community.stats));
     }
     // No database: the numbers are what this device knows (its own comments; its own like/save is added by the list).
-    return [...publishedTrips, ...importedTrips, ...seedFeedTrips].map((trip) => ({
+    return [...ownTrips, ...importedTrips, ...seedFeedTrips].map((trip) => ({
       ...trip,
       comments: userComments[trip.id]?.length ?? 0,
     }));
-  }, [publishedTrips, importedTrips, userComments, community.enabled, community.trips, community.stats]);
+  }, [ownTrips, importedTrips, userComments, community.enabled, community.trips, community.stats]);
   const savedTrips = useMemo(
     () => allTrips.filter((trip) => savedIds.has(trip.id)),
     [allTrips, savedIds],
@@ -2061,6 +2083,11 @@ export function MobileAppShell() {
     setSelectedPlaceId(null);
   }
 
+  // Who can see one of your own courses (the ⋯ menus): the account sync sends the change on.
+  function setTripVisibility(tripId: string, visibility: TripVisibility) {
+    setPublishedTrips((current) => current.map((trip) => (trip.id === tripId ? { ...trip, visibility } : trip)));
+  }
+
   function setTripCover(tripId: string, placeId: string) {
     setPublishedTrips((current) =>
       current.map((trip) => (trip.id === tripId ? { ...trip, coverPlaceId: placeId, coverImage: undefined } : trip)),
@@ -2886,28 +2913,28 @@ export function MobileAppShell() {
                                   onClick={() => setStopMenuId(null)}
                                   tabIndex={-1}
                                 />
-                                <div className="ios-menu absolute right-0 top-full z-30 mt-2 w-56 p-1.5">
+                                <div className="action-menu absolute right-0 top-full z-30 mt-2 w-56 p-2">
                                   <button
                                     aria-pressed={isPinned}
-                                    className="ios-menu-item flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-[0.9375rem] font-semibold"
+                                    className={MENU_ROW}
                                     onClick={() => {
                                       setStopMenuId(null);
                                       togglePin(place.id);
                                     }}
                                     type="button"
                                   >
-                                    <PinIcon className={cn("h-5 w-5", isPinned ? "text-primary" : "text-muted-strong")} />
+                                    <PinIcon className={menuIcon()} />
                                     {isPinned ? t("unpinStopAria") : t("pinStopAria")}
                                   </button>
                                   <button
-                                    className="ios-menu-item flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-[0.9375rem] font-semibold text-danger"
+                                    className={cn(MENU_ROW, menuRowTone(true))}
                                     onClick={() => {
                                       setStopMenuId(null);
                                       removeStop(place.id);
                                     }}
                                     type="button"
                                   >
-                                    <TrashIcon className="h-5 w-5" />
+                                    <TrashIcon className={menuIcon(true)} />
                                     {t("deleteAria")}
                                   </button>
                                 </div>
@@ -3096,6 +3123,7 @@ export function MobileAppShell() {
                 key={exploreSort}
               >
                 <TripFeedList
+                  onSetVisibility={setTripVisibility}
                   emptyLabel={exploreSort === "following" ? t("followingFeedEmpty") : t("exploreEmpty")}
                   likedIds={likedIds}
                   mode={exploreSort === "all" || exploreSort === "following" ? "explore" : "ranking"}
@@ -3121,11 +3149,12 @@ export function MobileAppShell() {
                 isSignedIn={isSignedIn}
                 likedIds={likedIds}
                 likedTrips={likedTrips}
-                myTrips={publishedTrips}
+                myTrips={ownTrips}
                 onOpenTrip={viewTrip}
                 onSelectPlace={setSelectedPlaceId}
                 onToggleLike={toggleLike}
                 onToggleSave={toggleSave}
+                onSetVisibility={setTripVisibility}
                 onGoogleError={() => setSignInError(t("googleSignInFailed"))}
                 onGoogleToken={handleGoogleToken}
                 onToggleSignIn={toggleSignIn}
@@ -3443,6 +3472,7 @@ export function MobileAppShell() {
             onDeleteComment={community.enabled ? (commentId) => void community.deleteComment(openTrip.id, commentId) : undefined}
             onClose={() => setOpenTripId(null)}
             onDelete={deleteTrip}
+            onSetVisibility={setTripVisibility}
             onLoadToChain={loadTripToChain}
             onOpenAuthor={(handle) => setViewingAuthorHandle(handle)}
             bookmarkedPlaceIds={bookmarkedPlaceIds}
@@ -3456,6 +3486,11 @@ export function MobileAppShell() {
             onToggleSave={toggleSave}
             trip={openTrip}
           />
+        )}
+
+        {/* First sign-in (or the first since nicknames exist): pick the name others see, or keep the Google one. */}
+        {isSignedIn && ownProfile && !ownProfile.nicknameChosen && (
+          <NicknameSetupSheet onDone={setOwnProfile} profile={ownProfile} />
         )}
 
         {isEditingProfile && ownProfile && (

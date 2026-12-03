@@ -13,6 +13,8 @@ export type OwnProfile = {
   handle: string;
   displayName: string;
   googleName: string;
+  // False until the person has been asked for a nickname (see NicknameSetupSheet).
+  nicknameChosen: boolean;
   picture: string | null;
   hasOwnPicture: boolean;
   followers: number;
@@ -139,6 +141,85 @@ export function ProfileEditSheet({
           type="submit"
         >
           {t("profileSave")}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+// Asked once, right after the first sign-in (and once for accounts made before this existed): the name others see on
+// the person's courses and comments. "Keep my Google name" stores an empty nickname, so it is not asked again; either
+// way it can be changed later under 프로필 편집. The name is read from the account wherever it is shown, so a change
+// reaches every course already made.
+export function NicknameSetupSheet({ profile, onDone }: { profile: OwnProfile; onDone: (profile: OwnProfile) => void }) {
+  const t = useT();
+  const [name, setName] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function choose(displayName: string) {
+    setIsSaving(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/me/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ displayName }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data?.profile) {
+        throw new Error("save failed");
+      }
+      onDone(data.profile);
+    } catch {
+      setError(t("profileSaveFailed"));
+      setIsSaving(false);
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (name.trim()) {
+      void choose(name.trim());
+    }
+  }
+
+  return (
+    <div className="sheet-backdrop absolute inset-0 z-[60] flex items-end bg-black/35" role="presentation">
+      <form
+        aria-label={t("nicknameSetupTitle")}
+        aria-modal="true"
+        className="glass-panel sheet-panel relative w-full rounded-t-[2rem] px-5 pt-6 [padding-bottom:calc(1.5rem+env(safe-area-inset-bottom))]"
+        onSubmit={submit}
+        role="dialog"
+      >
+        <h3 className="text-2xl font-extrabold tracking-tight">{t("nicknameSetupTitle")}</h3>
+        <p className="mt-2 text-[0.9375rem] leading-6 text-muted-strong text-pretty">
+          {t("nicknameSetupBody", { name: profile.googleName })}
+        </p>
+        <input
+          aria-label={t("nicknameLabel")}
+          className="ios-pill mt-5 w-full rounded-full px-5 py-3 text-base font-semibold outline-none placeholder:text-muted focus:ring-2 focus:ring-primary/40"
+          maxLength={NICKNAME_MAX}
+          onChange={(event) => setName(event.target.value)}
+          placeholder={t("nicknameSetupPlaceholder")}
+          value={name}
+        />
+        {error && <p className="mt-3 text-sm font-semibold text-red-600 dark:text-red-400">{error}</p>}
+        <button
+          className="mt-5 h-12 w-full rounded-full bg-primary text-base font-extrabold text-white transition hover:bg-primary-strong active:scale-[0.98] disabled:opacity-50"
+          disabled={!name.trim() || isSaving}
+          type="submit"
+        >
+          {t("nicknameSetupSave")}
+        </button>
+        <button
+          className="mt-2 h-11 w-full rounded-full text-[0.9375rem] font-bold text-muted-strong transition active:scale-[0.98] disabled:opacity-50"
+          disabled={isSaving}
+          onClick={() => void choose("")}
+          type="button"
+        >
+          {t("nicknameSetupSkip")}
         </button>
       </form>
     </div>

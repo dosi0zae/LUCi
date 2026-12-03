@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeftIcon,
   BookmarkIcon,
+  CommentIcon,
   CloseIcon,
   DownloadIcon,
   HeartIcon,
@@ -41,10 +42,16 @@ import {
 } from "@/features/mobile/mobile-data";
 import { useCategoryLabel, useLocale, useT } from "@/features/mobile/i18n/i18n-context";
 import type { TranslationKey } from "@/features/mobile/i18n/translations";
+import { MENU_ROW, menuIcon, menuRowTone } from "@/features/mobile/menu-styles";
+import { Toast } from "@/features/mobile/toast";
+import { VISIBILITY_LABEL_KEYS, VisibilityMenuItems } from "@/features/mobile/visibility-menu";
 import { cn } from "@/lib/utils";
 
 // The detail sheet's floating action buttons: round, on the same white surface as the map
 // controls; the pressed/active state fills with the primary color.
+// Messages that say something could not be done: shown with an (i) instead of the tick.
+const NOTICE_KEYS: TranslationKey[] = ["shareLinkFailed", "shareImageFailed", "shareImageNeedsTwo", "kakaoShareFailed"];
+
 const FLOAT_BUTTON = "grid h-14 w-14 place-items-center rounded-full active:scale-95";
 const FLOAT_BUTTON_IDLE = "ios-glass text-foreground";
 const FLOAT_BUTTON_ACTIVE = "ios-btn-on shadow-[0_8px_24px_rgba(47,111,228,0.4)]";
@@ -68,6 +75,8 @@ type TripDetailSheetProps = {
   onDeleteComment?: (commentId: string) => void;
   onClose: () => void;
   onDelete: (id: string) => void;
+  // Your own course: change who can see it (from the ⋯ menu).
+  onSetVisibility: (id: string, visibility: FeedTrip["visibility"]) => void;
   onLoadToChain: (trip: FeedTrip) => void;
   onOpenAuthor: (handle: string) => void;
   onSetCover: (tripId: string, placeId: string) => void;
@@ -151,6 +160,7 @@ export function TripDetailSheet({
   onDeleteComment,
   onClose,
   onDelete,
+  onSetVisibility,
   onLoadToChain,
   onOpenAuthor,
   onSetCover,
@@ -171,6 +181,7 @@ export function TripDetailSheet({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
+  const commentsRef = useRef<HTMLDivElement>(null);
   const [commentDraft, setCommentDraft] = useState("");
   // The stop whose photo is open full-size.
   const [photoPlaceId, setPhotoPlaceId] = useState<string | null>(null);
@@ -727,14 +738,27 @@ export function TripDetailSheet({
                     onClick={closeMenu}
                     tabIndex={-1}
                   />
-                  <div className="ios-menu absolute right-0 top-11 z-20 w-56 overflow-hidden p-1.5">
+                  <div className="action-menu absolute right-0 top-11 z-20 w-64 overflow-hidden p-2">
+                    {!isConfirmingDelete && (
+                      <>
+                        <VisibilityMenuItems
+                          onChoose={(visibility) => {
+                            onSetVisibility(trip.id, visibility);
+                            setShareMessage(t("visibilityChanged", { name: t(VISIBILITY_LABEL_KEYS[visibility]) }));
+                          }}
+                          onDone={closeMenu}
+                          value={trip.visibility}
+                        />
+                        <div className="mx-3 my-1.5 h-px bg-[var(--hairline)]" />
+                      </>
+                    )}
                     {!isConfirmingDelete ? (
                       <button
-                        className="ios-menu-item flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-[0.9375rem] font-semibold text-danger"
+                        className={cn(MENU_ROW, menuRowTone(true))}
                         onClick={() => setIsConfirmingDelete(true)}
                         type="button"
                       >
-                        <TrashIcon className="h-4 w-4" />
+                        <TrashIcon className={menuIcon(true)} />
                         {t("deleteChainButton")}
                       </button>
                     ) : (
@@ -855,7 +879,7 @@ export function TripDetailSheet({
           ))}
         </div>
 
-        <div className="mt-6">
+        <div className="mt-6 scroll-mt-4" ref={commentsRef}>
           <h3 className="text-lg font-extrabold">
             {t("commentsHeading", { count: comments.length })}
           </h3>
@@ -921,13 +945,13 @@ export function TripDetailSheet({
       {/* Floating round buttons instead of a docked bar. The gradient only fades the page
           content out behind them; the footer itself ignores pointer events. */}
       <footer className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/85 to-transparent px-5 pt-10 [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]">
+        {/* Just above the round buttons (56 px tall, 16 px from the bottom), with a 12 px gap. */}
         {shareMessage && (
-          <p
-            className="share-toast ios-menu pointer-events-none absolute inset-x-5 bottom-full mb-2 px-4 py-2.5 text-center text-sm font-semibold text-primary"
-            key={shareMessage}
-          >
-            {shareMessage}
-          </p>
+          <Toast
+            className="absolute inset-x-5 bottom-[calc(5.25rem+env(safe-area-inset-bottom))]"
+            message={shareMessage}
+            tone={NOTICE_KEYS.some((key) => t(key) === shareMessage) ? "notice" : "done"}
+          />
         )}
         <div className="pointer-events-auto mx-auto flex w-fit items-center gap-3">
           <button
@@ -948,6 +972,15 @@ export function TripDetailSheet({
             <PopOnActive active={isLiked}>
               <HeartIcon className="h-[1.375rem] w-[1.375rem]" filled={isLiked} />
             </PopOnActive>
+          </button>
+          {/* Comments: jumps down to the comment box, so talking about a course is one tap away. */}
+          <button
+            aria-label={t("commentsHeading", { count: comments.length })}
+            className={cn(FLOAT_BUTTON, FLOAT_BUTTON_IDLE)}
+            onClick={() => commentsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            type="button"
+          >
+            <CommentIcon className="h-[1.375rem] w-[1.375rem]" />
           </button>
           <button
             aria-label={isSaved ? t("savedButton") : t("saveButton")}
@@ -1003,10 +1036,10 @@ export function TripDetailSheet({
               ))}
             </div>
 
-            <div className="ios-row mt-4 divide-y divide-border overflow-hidden">
+            <div className="ios-row mt-4 overflow-hidden p-1.5">
               {shareActions.map((action) => (
                 <button
-                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-[0.9375rem] font-bold active:bg-black/5"
+                  className={MENU_ROW}
                   key={action.key}
                   onClick={() => {
                     if (!("keepsSheet" in action && action.keepsSheet)) {
@@ -1016,7 +1049,7 @@ export function TripDetailSheet({
                   }}
                   type="button"
                 >
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-strong">{action.icon}</span>
+                  <span className={cn("grid place-items-center", menuIcon())}>{action.icon}</span>
                   {action.label}
                 </button>
               ))}

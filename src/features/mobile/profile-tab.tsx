@@ -35,6 +35,7 @@ type ProfileTabProps = {
   onSelectPlace: (id: string) => void;
   onToggleLike: (id: string) => void;
   onToggleSave: (id: string) => void;
+  onSetVisibility: (id: string, visibility: FeedTrip["visibility"]) => void;
   // With an account the server knows: real follower numbers and a way to change the name and picture.
   followCounts?: { followers: number; following: number } | null;
   onEditProfile?: () => void;
@@ -172,6 +173,7 @@ export function ProfileTab({
   onSelectPlace,
   onToggleLike,
   onToggleSave,
+  onSetVisibility,
   onGoogleError,
   onGoogleToken,
   onToggleSignIn,
@@ -360,6 +362,7 @@ export function ProfileTab({
                 onOpenTrip={onOpenTrip}
                 onToggleLike={onToggleLike}
                 onToggleSave={onToggleSave}
+                onSetVisibility={onSetVisibility}
                 savedIds={savedIds}
                 trips={activeCourseTab.trips}
               />
