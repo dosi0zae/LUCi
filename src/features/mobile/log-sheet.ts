@@ -7,7 +7,7 @@
 // field is cut to a safe length.
 
 export type LogRow = {
-  kind: "recommend" | "feedback";
+  kind: "recommend" | "feedback" | "choice";
   locale?: string;
   prompt?: string;
   model?: string;

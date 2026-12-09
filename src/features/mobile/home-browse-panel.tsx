@@ -870,6 +870,7 @@ export function HomeTrendSheet({
               onToggleLike={onToggleLike}
               onToggleSave={onToggleSave}
               savedIds={savedIds}
+              showDuels={activeSort === "all"}
               trips={exploreOrder.slice(0, LIST_COUNT)}
             />
           </div>

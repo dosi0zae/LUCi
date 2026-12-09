@@ -162,3 +162,18 @@ create index if not exists follows_followee_idx on public.follows (followee_id);
 alter table public.follows enable row level security;
 revoke all on public.follows from anon, authenticated;
 grant all on public.follows to service_role;
+
+-- "둘 중 어디?" in the explore feed: one vote per person (or device, when not signed in) per pair of courses. The pair key is
+-- the two course ids sorted and joined with "|", so A-vs-B and B-vs-A are the same question. The voter is the profile id for a
+-- signed-in person, otherwise a random device id the app keeps in localStorage ("d-<uuid>"). Changing your mind overwrites.
+create table if not exists public.course_duel_votes (
+  pair_key text not null,
+  voter text not null,
+  picked text not null,
+  created_at timestamptz not null default now(),
+  primary key (pair_key, voter)
+);
+create index if not exists course_duel_votes_pair_idx on public.course_duel_votes (pair_key, picked);
+alter table public.course_duel_votes enable row level security;
+revoke all on public.course_duel_votes from anon, authenticated;
+grant all on public.course_duel_votes to service_role;

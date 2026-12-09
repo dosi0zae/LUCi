@@ -112,6 +112,9 @@ import { readView, writeView } from "@/features/mobile/view-restore";
 import { MENU_ROW, menuIcon, menuRowTone } from "@/features/mobile/menu-styles";
 import { NicknameSetupSheet, ProfileEditSheet, type OwnProfile } from "@/features/mobile/profile-edit-sheet";
 import { HomeTrendSheet, type HomeBrowseSort, type TrendSheetMode } from "@/features/mobile/home-browse-panel";
+import { logChoice } from "@/features/mobile/choice-log";
+import { findSimilarTrips } from "@/features/mobile/similar-courses";
+import { SwapMiniMap } from "@/features/mobile/swap-mini-map";
 
 // There's no bottom tab bar: home is the base screen, explore opens from a floating
 // button on it, and profile from the avatar in its top-right corner. Ranking lives inside
@@ -132,6 +135,8 @@ const OTHER_PLACES_PER_CATEGORY = 6;
 // that tie each one to its marker on the map (letters, so they can't be confused with the
 // numbered stops of the chain itself).
 const NEARBY_LABELS = ["A", "B", "C", "D", "E"];
+// How many alternatives a stop's panel offers (the user found five too many).
+const SWAP_CANDIDATES = 3;
 
 function formatDistance(km: number): string {
   return km < 1 ? `${Math.round(km * 1000)}m` : `${km.toFixed(1)}km`;
@@ -288,6 +293,8 @@ export function MobileAppShell() {
   // The alternatives listed in the open swap panel. Frozen when it opens so that swapping
   // one in can hand its slot (same letter, same row) to the stop that was just replaced.
   const [swapCandidateIds, setSwapCandidateIds] = useState<string[]>([]);
+  // The alternative picked out on the panel's small map (its letter turns blue and shows the name), or none.
+  const [swapFocusId, setSwapFocusId] = useState<string | null>(null);
   // After a swap: the stop that just moved into the course and the one that moved into
   // the panel, so both can play the "swapped" animation. `staticPanelId` keeps the new
   // card's panel from replaying its open animation (it's already open).
@@ -885,6 +892,10 @@ export function MobileAppShell() {
     }));
   }, [chainPlaces, expandedStopId, swapCandidateIds]);
   const suggestionPlaces = useMemo(() => panelStops.map((entry) => entry.place), [panelStops]);
+  const suggestionNames = useMemo(
+    () => Object.fromEntries(suggestionPlaces.map((place) => [place.id, localizePlace(place, locale).name])),
+    [suggestionPlaces, locale],
+  );
   // The full set of places "넓게" could ever draw from for the current course — the
   // named district's places, or every place in Seoul otherwise. Comparing the current
   // radius's coverage against this tells us whether widening further would actually add
@@ -1129,6 +1140,7 @@ export function MobileAppShell() {
   );
   const selectedPlace = selectedPlaceId ? getPlaceById(selectedPlaceId) : null;
   const openTrip = allTrips.find((trip) => trip.id === openTripId) ?? null;
+  const similarToOpenTrip = useMemo(() => (openTrip ? findSimilarTrips(openTrip, allTrips) : []), [openTrip, allTrips]);
   const openTripComments = useMemo(() => {
     if (!openTrip) {
       return [];
@@ -1759,6 +1771,7 @@ export function MobileAppShell() {
 
   async function toggleSwapPanel(id: string) {
     setStaticPanelId(null);
+    setSwapFocusId(null);
     if (expandedStopId === id) {
       setExpandedStopId(null);
       return;
@@ -1772,7 +1785,7 @@ export function MobileAppShell() {
     setSwapCandidateIds(
       rankReplacementStops(chainPlaces, index, {
         areaFilter: courseAreaFilter,
-        limit: NEARBY_LABELS.length,
+        limit: SWAP_CANDIDATES,
       }).map((entry) => entry.place.id),
     );
     setExpandedStopId(id);
@@ -2879,6 +2892,8 @@ export function MobileAppShell() {
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5">
+                          {/* Same round button as the ⋯ next to it; the swap arrows in blue (the ⋯ stays grey) are what set it
+                              apart, quietly. */}
                           <button
                             aria-expanded={isSwapOpen}
                             aria-label={t("swapToggleAria")}
@@ -2891,7 +2906,7 @@ export function MobileAppShell() {
                             title={t("swapToggleAria")}
                             type="button"
                           >
-                            <MapSearchIcon className="h-[1.125rem] w-[1.125rem]" />
+                            <RotateUpIcon className={cn("h-[1.125rem] w-[1.125rem]", isSwapOpen ? "text-current" : "text-primary")} />
                           </button>
                           <div className="relative">
                             <button
@@ -2953,6 +2968,20 @@ export function MobileAppShell() {
                                 <p className="mb-2 text-sm font-bold text-muted">
                                   {t("swapHeading", { name: localizedPlace.name })}
                                 </p>
+                                {/* The stop and its alternatives on one small map, right above the list. */}
+                                {panelStops.length > 0 && (
+                                  <SwapMiniMap
+                                    alternatives={suggestionPlaces}
+                                    focusedId={swapFocusId}
+                                    names={suggestionNames}
+                                    next={chainPlaces[index + 1]}
+                                    onFocus={(id) => setSwapFocusId((current) => (current === id ? null : id))}
+                                    onOpenPlace={setSelectedPlaceId}
+                                    previous={chainPlaces[index - 1]}
+                                    stop={place}
+                                    stopNumber={index + 1}
+                                  />
+                                )}
                                 {panelStops.length === 0 ? (
                                   <p className="text-sm text-muted">{t("swapEmpty")}</p>
                                 ) : (
@@ -2962,7 +2991,8 @@ export function MobileAppShell() {
                                       return (
                                         <li
                                           className={cn(
-                                            "flex min-w-0 items-center gap-2 rounded-sm",
+                                            "flex min-w-0 items-center gap-2 rounded-[0.875rem] px-1.5 py-1 transition-colors duration-200",
+                                            swapFocusId === nearby.id ? "bg-primary/[0.07]" : "bg-transparent",
                                             swapFlash?.rowId === nearby.id && "swap-row-in",
                                           )}
                                           key={nearby.id}
@@ -2970,9 +3000,12 @@ export function MobileAppShell() {
                                           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-primary bg-white text-xs font-extrabold text-primary">
                                             {NEARBY_LABELS[nearbyIndex]}
                                           </span>
+                                          {/* First tap shows it on the small map; a second tap opens the place. */}
                                           <button
                                             className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                                            onClick={() => setSelectedPlaceId(nearby.id)}
+                                            onClick={() =>
+                                              swapFocusId === nearby.id ? setSelectedPlaceId(nearby.id) : setSwapFocusId(nearby.id)
+                                            }
                                             type="button"
                                           >
                                             <PlacePhoto className="h-12 w-12 rounded-md" fallbackSize="md" place={nearby} />
@@ -2991,7 +3024,10 @@ export function MobileAppShell() {
                                           <button
                                             aria-label={t("swapPickLabel")}
                                             className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-strong transition hover:bg-primary hover:text-white active:scale-95"
-                                            onClick={() => replaceStop(place.id, nearby)}
+                                            onClick={() => {
+                                              logChoice("swap", nearby.id, [place.id, ...panelStops.map((entry) => entry.place.id).filter((id) => id !== nearby.id)]);
+                                              replaceStop(place.id, nearby);
+                                            }}
                                             title={t("swapPickLabel")}
                                             type="button"
                                           >
@@ -3001,7 +3037,10 @@ export function MobileAppShell() {
                                             aria-label={t("addToChainLabel")}
                                             data-add-source
                                             className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-strong transition hover:bg-primary hover:text-white active:scale-95"
-                                            onClick={() => addToChain(nearby)}
+                                            onClick={() => {
+                                              logChoice("add", nearby.id, [place.id, ...panelStops.map((entry) => entry.place.id).filter((id) => id !== nearby.id)]);
+                                              addToChain(nearby);
+                                            }}
                                             title={t("addToChainLabel")}
                                             type="button"
                                           >
@@ -3130,6 +3169,7 @@ export function MobileAppShell() {
                   onToggleLike={toggleLike}
                   onToggleSave={toggleSave}
                   savedIds={savedIds}
+                  showDuels={exploreSort === "all"}
                   trips={exploreTrips}
                 />
               </div>
@@ -3461,6 +3501,8 @@ export function MobileAppShell() {
 
         {openTrip && (
           <TripDetailSheet
+            // A similar course opens in place of this one: a fresh sheet, scrolled to the top.
+            key={openTrip.id}
             origin={detailOrigin}
             photoFrom={detailPhoto}
             canComment={!community.enabled || accountLinked}
@@ -3484,6 +3526,8 @@ export function MobileAppShell() {
             placeComments={userComments}
             onToggleLike={toggleLike}
             onToggleSave={toggleSave}
+            onOpenTrip={(trip) => viewTrip(trip)}
+            similarTrips={similarToOpenTrip}
             trip={openTrip}
           />
         )}

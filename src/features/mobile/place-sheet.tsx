@@ -23,6 +23,7 @@ import { getGoogleMapsUrl, getKakaoMapUrl, getNaverMapUrl } from "@/features/mob
 import { useCategoryLabel, useLocale, useT } from "@/features/mobile/i18n/i18n-context";
 import { cn } from "@/lib/utils";
 import { Toast } from "@/features/mobile/toast";
+import { PlaceLiveHours } from "@/features/mobile/place-live-hours";
 
 const CLOSE_ANIMATION_MS = 200;
 const SUMMARY_CACHE_KEY = "tripchain:placeSummaries";
@@ -498,6 +499,12 @@ export function PlaceSheet({
             !isDescExpanded && isDescLong && !summary && "line-clamp-3",
           )}
         >
+          {/* A restaurant's stay time leads its tag line as a small pill. */}
+          {isDining && (
+            <span className="mr-2 inline-block -translate-y-px rounded-full bg-surface-muted px-2.5 py-0.5 align-middle text-xs font-bold leading-5 text-muted-strong">
+              {t("stayAbout", { duration: localizedPlace.duration })}
+            </span>
+          )}
           {isShowingSummary && (
             <AiSparklesIcon className="mr-1 inline-block h-3.5 w-3.5 -translate-y-px align-middle text-primary" />
           )}
@@ -518,10 +525,15 @@ export function PlaceSheet({
         {/* The practical facts in quiet cells separated by hairlines (no cards). */}
         <div className="ios-row mt-5 px-4 text-[0.9375rem]">
           {isDining ? (
-            <dl className="py-3">
-              <dt className="text-sm font-semibold text-muted">{t("statDurationDining")}</dt>
-              <dd className="mt-0.5 font-bold">{localizedPlace.duration}</dd>
-            </dl>
+            <>
+              {/* Hours read live when the place opens (we store none for restaurants); the Kakao page (hours and
+                  menu) is the cell's one link. */}
+              <PlaceLiveHours
+                kakaoUrl={place.dining?.kakaoUrl}
+                place={place}
+                storedLines={[]}
+              />
+            </>
           ) : (
             <>
               <dl className="grid grid-cols-2 divide-x divide-border">
@@ -534,30 +546,13 @@ export function PlaceSheet({
                   <dd className="mt-0.5 font-bold">{localizedPlace.fee}</dd>
                 </div>
               </dl>
-              <dl className="border-t border-border py-3">
-                <dt className="text-sm font-semibold text-muted">{t("statHours")}</dt>
-                <dd className="mt-0.5 grid gap-0.5 font-bold">
-                  {hoursLines.map((line) => (
-                    <span key={line}>{line}</span>
-                  ))}
-                </dd>
-              </dl>
+              {/* Live hours when Google has them, else ours, else a link to Naver Map. */}
+              <div className="border-t border-border">
+                <PlaceLiveHours place={place} storedLines={hoursLines} />
+              </div>
             </>
           )}
         </div>
-
-        {/* A dining stop has no hours or menu of ours: send people to its Kakao place page. */}
-        {isDining && place.dining && (
-          <a
-            className="ios-btn mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full"
-            href={place.dining.kakaoUrl}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            <MapPinIcon className="h-4 w-4" />
-            <span className="text-[0.9375rem] font-semibold">{t("diningCheckInfo")}</span>
-          </a>
-        )}
 
         {/* Restaurants and cafés of our own data around this spot: each kind in its own row. */}
         {nearbyRows.length > 0 && (

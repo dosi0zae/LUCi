@@ -2269,3 +2269,14 @@ html.screen-fade :not(main)::after {
     stroke 520ms ease,
     box-shadow 520ms ease !important;
 }
+
+/* "둘 중 어디?" card in the feed: set apart from the course cards around it by a blue edge and a faint blue wash (laid
+   over the card's own background, so it works in both themes). Last in the file so it wins over .ios-row in every theme. */
+.ios-row.ios-row-duel {
+  border: 1.5px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--primary) 10%, transparent),
+    color-mix(in srgb, var(--primary) 3%, transparent)
+  );
+}

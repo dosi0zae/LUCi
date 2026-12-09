@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { BookmarkIcon, CommentIcon, HeartIcon, MoreIcon } from "@/components/layout/app-icons";
 import { MyBadge, SampleBadge } from "@/features/mobile/my-badge";
 import { PopOnActive, RollingNumber } from "@/features/mobile/motion";
 import { PlacePhoto } from "@/features/mobile/place-photo";
 import { getTripCoverPlace, localizePlace, localizeTrip, type FeedTrip, type TripVisibility } from "@/features/mobile/mobile-data";
 import { VisibilityMenuItems } from "@/features/mobile/visibility-menu";
+import { CourseDuelCard, DUEL_SLOTS, useDuelPairs } from "@/features/mobile/course-duel-card";
 import { useLocale, useT } from "@/features/mobile/i18n/i18n-context";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,8 @@ type TripFeedListProps = {
   emptyLabel: string;
   // Given: your own courses get a ⋯ menu on their card to change who can see them.
   onSetVisibility?: (id: string, visibility: TripVisibility) => void;
+  // Given: "둘 중 어디?" cards are mixed into the list (course-duel-card.tsx).
+  showDuels?: boolean;
 };
 
 export function TripFeedList({
@@ -33,6 +36,7 @@ export function TripFeedList({
   onSetVisibility,
   onToggleSave,
   savedIds,
+  showDuels = false,
   trips,
 }: TripFeedListProps) {
   const t = useT();
@@ -42,6 +46,7 @@ export function TripFeedList({
   // The card's menu opens upward from its action row, or downward when the row is near the top of the screen (upward
   // it would slide under the list's sticky tabs).
   const [menuOpensUp, setMenuOpensUp] = useState(true);
+  const duelPairs = useDuelPairs(trips, showDuels);
 
   if (trips.length === 0) {
     return (
@@ -60,12 +65,14 @@ export function TripFeedList({
         const coverPlace = rawCoverPlace ? localizePlace(rawCoverPlace, locale) : undefined;
         const localizedTrip = localizeTrip(trip, locale);
 
+        const duelPair = duelPairs[DUEL_SLOTS.indexOf(index)];
+
         return (
+          <Fragment key={trip.id}>
           <article
             // The card with its menu open sits above its neighbours, so the menu is not covered by the next card.
             className={cn("ios-row relative min-w-0 p-4", menuTripId === trip.id ? "z-30" : "z-auto")}
             data-trip-id={trip.id}
-            key={trip.id}
           >
             {/* Pinned to the card's top-right, with the same inset as the content's left edge. */}
             {(trip.isMine || trip.isSample) && (
@@ -178,6 +185,8 @@ export function TripFeedList({
               )}
             </div>
           </article>
+          {duelPair && <CourseDuelCard onOpenTrip={(picked) => onOpenTrip(picked)} pair={duelPair} />}
+          </Fragment>
         );
       })}
     </div>

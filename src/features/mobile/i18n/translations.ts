@@ -117,6 +117,31 @@ const ko = {
   pinStopAria: "이 장소 위치 고정",
   unpinStopAria: "고정 해제",
   swapToggleAria: "다른 장소 보기",
+
+  duelLabel: "둘 중 어디?",
+
+
+  similarCoursesHeading: "비슷한 코스",
+
+
+  duelTitleArea: "{area}, 어디 갈래요?",
+
+
+  duelTitle: "어느 코스가 더 끌려요?",
+
+
+  duelHint: "고르면 다른 사람들의 선택을 볼 수 있어요",
+
+
+  duelVotes: "{count}명이 골랐어요",
+
+
+
+  duelOpenCourse: "코스 보기 ›",
+
+
+
+  duelChangeHint: "다시 누르면 취소, 다른 쪽을 누르면 바꿔요",
   swapHeading: "{name} 대신 갈 만한 곳",
   swapEmpty: "바꿀 만한 다른 장소를 찾지 못했어요.",
   swapPickLabel: "교체",
@@ -175,6 +200,16 @@ const ko = {
   statDurationDining: "머무는 시간",
   statFee: "이용 요금",
   statHours: "운영 시간",
+  liveOpenNow: "영업 중",
+  liveClosedNow: "영업 종료",
+  liveToday: "오늘",
+  liveFromGoogle: "Google 지도 정보 · 실시간",
+  liveCheckNaver: "네이버지도에서 영업시간 보기",
+
+  liveNoHours: "확인된 정보 없음",
+
+
+  stayAbout: "약 {duration}",
   aiSummaryBadge: "AI 요약",
   mapAppsHeading: "지도 앱에서 보기",
   mapKakao: "카카오맵",
@@ -357,7 +392,7 @@ const ko = {
   categoryRestaurant: "식당",
   categoryCafe: "카페",
   categoryBar: "술집",
-  diningCheckInfo: "카카오맵에서 영업시간·메뉴 확인",
+  diningCheckInfo: "카카오맵에서 영업시간·메뉴 보기",
 
   defaultMoodPrompt: "오늘 분위기에 맞는 코스를 추천해줘",
   nearbyCoursePrompt: "내 주변 코스",
@@ -444,6 +479,31 @@ const en: Dictionary = {
   pinStopAria: "Pin this stop in place",
   unpinStopAria: "Unpin",
   swapToggleAria: "See other places",
+
+  duelLabel: "Which one?",
+
+
+  similarCoursesHeading: "Similar courses",
+
+
+  duelTitleArea: "{area}: where would you go?",
+
+
+  duelTitle: "Which course do you like more?",
+
+
+  duelHint: "Pick one to see what others chose",
+
+
+  duelVotes: "{count} people picked",
+
+
+
+  duelOpenCourse: "View course ›",
+
+
+
+  duelChangeHint: "Tap again to undo, or the other to switch",
   swapHeading: "Instead of {name}",
   swapEmpty: "Couldn't find another place to swap in.",
   swapPickLabel: "Swap",
@@ -502,6 +562,16 @@ const en: Dictionary = {
   statDurationDining: "Time spent",
   statFee: "Admission fee",
   statHours: "Hours",
+  liveOpenNow: "Open now",
+  liveClosedNow: "Closed now",
+  liveToday: "Today",
+  liveFromGoogle: "From Google Maps · live",
+  liveCheckNaver: "See hours on Naver Map",
+
+  liveNoHours: "No hours found",
+
+
+  stayAbout: "About {duration}",
   aiSummaryBadge: "AI summary",
   mapAppsHeading: "Open in a map app",
   mapKakao: "Kakao Map",
@@ -768,6 +838,31 @@ const ja: Dictionary = {
   pinStopAria: "この場所の位置を固定",
   unpinStopAria: "固定を解除",
   swapToggleAria: "ほかの場所を見る",
+
+  duelLabel: "どっちにする？",
+
+
+  similarCoursesHeading: "似ているコース",
+
+
+  duelTitleArea: "{area}、どこに行く？",
+
+
+  duelTitle: "どちらのコースに惹かれる？",
+
+
+  duelHint: "選ぶとみんなの選択が見られます",
+
+
+  duelVotes: "{count}人が選びました",
+
+
+
+  duelOpenCourse: "コースを見る ›",
+
+
+
+  duelChangeHint: "もう一度押すと取り消し、もう一方で変更",
   swapHeading: "{name}の代わりに行ける場所",
   swapEmpty: "入れ替えられる別の場所が見つかりませんでした。",
   swapPickLabel: "入れ替え",
@@ -826,6 +921,16 @@ const ja: Dictionary = {
   statDurationDining: "滞在時間",
   statFee: "利用料金",
   statHours: "営業時間",
+  liveOpenNow: "営業中",
+  liveClosedNow: "営業時間外",
+  liveToday: "今日",
+  liveFromGoogle: "Google マップの情報 · リアルタイム",
+  liveCheckNaver: "NAVER地図で営業時間を見る",
+
+  liveNoHours: "情報なし",
+
+
+  stayAbout: "約{duration}",
   aiSummaryBadge: "AI要約",
   mapAppsHeading: "地図アプリで見る",
   mapKakao: "Kakaoマップ",
@@ -1092,6 +1197,31 @@ const zh: Dictionary = {
   pinStopAria: "固定此地点位置",
   unpinStopAria: "取消固定",
   swapToggleAria: "查看其他地点",
+
+  duelLabel: "二选一",
+
+
+  similarCoursesHeading: "相似路线",
+
+
+  duelTitleArea: "{area}，去哪个？",
+
+
+  duelTitle: "哪条路线更吸引你？",
+
+
+  duelHint: "选一个就能看到大家的选择",
+
+
+  duelVotes: "{count} 人参与",
+
+
+
+  duelOpenCourse: "查看路线 ›",
+
+
+
+  duelChangeHint: "再点一次取消，点另一个可更改",
   swapHeading: "替换{name}的地点",
   swapEmpty: "没有找到可替换的其他地点。",
   swapPickLabel: "替换",
@@ -1150,6 +1280,16 @@ const zh: Dictionary = {
   statDurationDining: "停留时间",
   statFee: "门票费用",
   statHours: "营业时间",
+  liveOpenNow: "营业中",
+  liveClosedNow: "已打烊",
+  liveToday: "今天",
+  liveFromGoogle: "来自 Google 地图 · 实时",
+  liveCheckNaver: "在 NAVER 地图查看营业时间",
+
+  liveNoHours: "暂无信息",
+
+
+  stayAbout: "约 {duration}",
   aiSummaryBadge: "AI摘要",
   mapAppsHeading: "在地图应用中查看",
   mapKakao: "Kakao地图",

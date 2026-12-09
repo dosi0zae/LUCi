@@ -48,6 +48,11 @@ LIMITS["/api/me/courses"] = [
   { windowMs: MINUTE, max: 60 },
   { windowMs: HOUR, max: 600 },
 ];
+// Live hours from Google Places when a place is opened (paid per call past the free tier): roomy enough for browsing.
+LIMITS["/api/place-live"] = [
+  { windowMs: MINUTE, max: 30 },
+  { windowMs: HOUR, max: 300 },
+];
 const DEFAULT_LIMITS: Rule[] = [
   { windowMs: MINUTE, max: 20 },
   { windowMs: HOUR, max: 200 },

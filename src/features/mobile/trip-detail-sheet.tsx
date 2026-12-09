@@ -44,6 +44,7 @@ import { useCategoryLabel, useLocale, useT } from "@/features/mobile/i18n/i18n-c
 import type { TranslationKey } from "@/features/mobile/i18n/translations";
 import { MENU_ROW, menuIcon, menuRowTone } from "@/features/mobile/menu-styles";
 import { Toast } from "@/features/mobile/toast";
+import { SimilarCourses } from "@/features/mobile/similar-courses";
 import { VISIBILITY_LABEL_KEYS, VisibilityMenuItems } from "@/features/mobile/visibility-menu";
 import { cn } from "@/lib/utils";
 
@@ -89,6 +90,9 @@ type TripDetailSheetProps = {
   placeComments: Record<string, TripComment[]>;
   onToggleLike: (id: string) => void;
   onToggleSave: (id: string) => void;
+  // "비슷한 코스" under the stops (similar-courses.tsx); tapping one opens it in place of this one.
+  similarTrips?: FeedTrip[];
+  onOpenTrip?: (trip: FeedTrip) => void;
 };
 
 const visibilityLabelKey: Record<FeedTrip["visibility"], TranslationKey> = {
@@ -172,6 +176,8 @@ export function TripDetailSheet({
   placeComments,
   onToggleLike,
   onToggleSave,
+  onOpenTrip,
+  similarTrips,
   trip,
 }: TripDetailSheetProps) {
   const t = useT();
@@ -940,6 +946,9 @@ export function TripDetailSheet({
             </div>
           )}
         </div>
+
+        {/* Other courses like this one, after the comments. */}
+        {onOpenTrip && <SimilarCourses onOpenTrip={onOpenTrip} trips={similarTrips ?? []} />}
       </div>
 
       {/* Floating round buttons instead of a docked bar. The gradient only fades the page

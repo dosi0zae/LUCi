@@ -2063,4 +2063,44 @@ Verification:
 - Not checked in the browser: the nickname sheet (needs a real Google sign-in); check it on a phone at the next sign-in.
 - Each phone must sign in once more for its courses to reach the database.
 
+### Mobile Phase DG: Live Opening Hours on Opening a Place (2026-12-09)
+
+Status: Done, committed 2026-12-09. Key `GOOGLE_PLACES_API_KEY` ("TripChain Places (server)", Places API (New) only) added to `.env.local`; Vercel still needs it.
+
+Most stored hours are empty (sights 1,307 of 1,484; restaurants all 14,129) and stored hours go stale, so hours are read live when someone opens a place (user’s choice: "둘 다 쓰기").
+
+- [x] `GET /api/place-live?name=&lat=&lng=&lang=` (Google Places API (New)): a Text Search that returns IDs only (free tier), restricted to a box of about 330 m around our pin, then Place Details for `regularOpeningHours.weekdayDescriptions`, `currentOpeningHours.openNow`, `location`, `googleMapsUri`; the match must be within 300 m. Only the Google place ID is kept (in memory; Google’s terms allow it), never the hours. 4 s timeout, `Server-Timing` header (search / details), rate limit 30 a minute / 300 an hour. Without `GOOGLE_PLACES_API_KEY` it answers 503 `not_configured`.
+- [x] `place-live-hours.tsx` in the place sheet (sights and restaurants): "오늘 …" with an 영업 중 / 영업 종료 badge and the week on a tap, "Google 지도 정보 · 실시간" linking to the place on Google Maps; while loading a small shimmer (or our stored hours if we have them); when Google has nothing: our stored hours, else "네이버지도에서 영업시간 보기". Answers kept for the visit only. Texts in four languages (`live*`).
+- [x] Name check besides the 300 m distance (`displayName` from Place Details, no extra cost): one name inside the other, or two-letter pieces at least 60% alike, so a different shop next door ("쌍문동부대찌개" vs "착한 부대찌개" 185 m away) is never shown.
+- [x] Failed calls (429, outage) are not remembered for the visit; only real answers are.
+- [x] One card, one map link (user: Naver and Kakao showed as two separate things): the hours cell ends in a single hairline link row — a restaurant’s Kakao page ("카카오맵에서 영업시간·메뉴 보기") always, otherwise "네이버지도에서 영업시간 보기" only when no hours could be shown (the cell then says "확인된 정보 없음"). The separate full-width Kakao button is gone.
+- [x] Less busy (user: "너무 조잡해"): a restaurant’s stay time is a small pill ("약 45분", `stayAbout`) at the start of its tag line, out of the hours card; today’s line is itself the week toggle (no chevron); "Google 지도 정보 · 실시간" is small and muted at the right. Link colours sit on an inner span, because the unlayered global `a { color: inherit }` beats a colour utility on the link.
+- [x] Measured on 20 places (10 sights, 10 restaurants spread over the districts): hours found for 13 (sights 5/10, restaurants 8/10); first open about 0.3 s (median 310 ms: search ~190 ms + details ~85 ms), with the cached place ID about 0.1 s. Misses are places Google has no hours for (parks, royal tombs, plazas, some markets) and they get the Naver Map link.
+
+Verification so far:
+
+- Passed: `tsc --noEmit`, `pnpm lint` (0 errors).
+- Browser without a key: the route answers 503 `not_configured` (400 for a bad request); a restaurant’s sheet shows 운영 시간 with the Naver Map link.
+
+### Mobile Phase DH: Easier Choosing — Visible Alternatives, Choice Log, "둘 중 어디?" (2026-12-09)
+
+Status: Done, committed 2026-12-09. The `course_duel_votes` table is already created in the Supabase database (additive; `supabase/schema.sql`).
+
+User’s idea: let people pick one of two, for easy participation and ranking data, without getting in the way.
+
+- [x] A course stop’s alternatives: the panel offers 3 instead of 5 (`SWAP_CANDIDATES`). The button first became a labelled pill "⇄ 대안"; the user found it too loud ("노골적이고 못생김"), so it is back to the round button like the ⋯ beside it, now with the swap arrows in blue (instead of a grey map-search icon) as the quiet cue.
+- [x] Every pick in that panel is logged (`choice-log.ts` → `/api/log` `type: "choice"` → the log sheet, kind `choice`, rating `swap` / `add`): the picked place first, then the stop it was chosen over and the alternatives left.
+- [x] "둘 중 어디?" card in the explore feed’s 전체 list (explore tab and the home sheet), after the 6th and 14th course: two courses side by side (same district first, "성동구, 어디 갈래요?"), one tap picks, and the card turns into share bars with percentages and "N명이 골랐어요"; tapping again opens the course. Pairs change by day, never two with the same cover photo, never a pair this device already answered (`tripchain:duels`), no course in two cards.
+- [x] `POST /api/duels` stores one vote per account, or per device (`tripchain:deviceId`, `d-<uuid>`) when not signed in; changing your mind overwrites; answers with the pair’s counts and logs the pick (rating `duel`).
+- [x] The duel card stands apart from the course cards (user: "너무 똑같아보여"): `.ios-row-duel` gives it a blue edge and a faint blue wash over the card background (last in globals.css, works in both themes). (A "VS" circle between the pictures was tried and removed: the user found it ugly.)
+- [x] "비슷한 코스" on the course screen, below the comments (first placed above them; the user moved it) (`similar-courses.tsx`): up to 6 other non-private courses as a swipeable row of small cards (photo, title, district · N곳), scored by shared places (×3), same cover district (×2), shared districts and overlapping kinds of places. Tapping one opens it in place of the current one (the sheet is keyed by course, so it starts at the top).
+
+Verification:
+
+- Passed: `tsc --noEmit`, `pnpm lint` (0 errors).
+- Browser: the pills read 대안 in blue, the panel lists 3; `/api/log` choice → 200, a bad duel → 400; the duel card voted once (100% / 0%, 1명이 골랐어요), then that test vote was deleted from the database and the device.
+- Not done: ranking does not use the duel or choice data yet (needs some votes first). The log sheet’s Apps Script receives a new kind `choice`; check that it lands in the sheet as expected.
+
 Deployment note (2026-12-02): Vercel did not pick up the push of 27a440f (no status on the commit after 10+ minutes, while earlier commits got "Deployment has completed" within minutes); an empty commit (d94511e) re-triggered it and it deployed.
+- [x] A vote can be taken back or changed: tapping the picked course again cancels it (`DELETE /api/duels`, and the pair is forgotten on the device), tapping the other one moves the vote (the POST overwrites). Opening a course is now a small "코스 보기 ›" link under each side, so the picture is always the vote; the footer says "N명이 골랐어요 · 다시 누르면 취소, 다른 쪽을 누르면 바꿔요".
+- [x] Small map inside a stop’s alternatives panel (`swap-mini-map.tsx`; user: list and the big map at the top could not be seen together, and the big map did not zoom to the area): 176 px, fitted to the stop and its alternatives, with the stop’s number, the stops before and after it faded with the walk dashed, and A/B/C. Tapping a letter (or the row’s name) picks it out: the letter turns blue, the place’s name shows above it in a dark pill, and its row in the list is tinted; tapping the pill, or the row again, opens the place. Fixed map (no drag/zoom) since it sits in the scrolling page.
