@@ -112,13 +112,31 @@ const ko = {
   shareMoreApps: "더보기",
   shareKakaoShort: "카카오톡",
   shareSaveImageShort: "이미지 저장",
-  courseSummary: "서울 전역 · 예상 {minutes}분",
+  courseSummary: "예상 {minutes}분",
   reorderAria: "순서 변경 (끌어서 이동)",
   pinStopAria: "이 장소 위치 고정",
   unpinStopAria: "고정 해제",
   swapToggleAria: "다른 장소 보기",
 
   duelLabel: "둘 중 어디?",
+
+
+  closedSwapHeading: "{day} 휴무라 변경했어요.",
+
+
+  closedSwapToday: "오늘",
+
+
+  closedSwapUndo: "되돌리기",
+
+
+
+  closedToday: "오늘 휴무",
+
+
+
+
+  goFirstScreen: "첫 화면으로",
 
 
   similarCoursesHeading: "비슷한 코스",
@@ -474,13 +492,31 @@ const en: Dictionary = {
   shareMoreApps: "More",
   shareKakaoShort: "KakaoTalk",
   shareSaveImageShort: "Save image",
-  courseSummary: "All of Seoul · About {minutes} min",
+  courseSummary: "About {minutes} min",
   reorderAria: "Reorder (drag)",
   pinStopAria: "Pin this stop in place",
   unpinStopAria: "Unpin",
   swapToggleAria: "See other places",
 
   duelLabel: "Which one?",
+
+
+  closedSwapHeading: "Closed {day}, so swapped.",
+
+
+  closedSwapToday: "today",
+
+
+  closedSwapUndo: "Undo",
+
+
+
+  closedToday: "Closed today",
+
+
+
+
+  goFirstScreen: "Back to start",
 
 
   similarCoursesHeading: "Similar courses",
@@ -833,13 +869,31 @@ const ja: Dictionary = {
   shareMoreApps: "その他",
   shareKakaoShort: "カカオトーク",
   shareSaveImageShort: "画像を保存",
-  courseSummary: "ソウル全域 · 約{minutes}分",
+  courseSummary: "約{minutes}分",
   reorderAria: "順序変更(ドラッグ)",
   pinStopAria: "この場所の位置を固定",
   unpinStopAria: "固定を解除",
   swapToggleAria: "ほかの場所を見る",
 
   duelLabel: "どっちにする？",
+
+
+  closedSwapHeading: "{day}休みのため変更しました。",
+
+
+  closedSwapToday: "今日",
+
+
+  closedSwapUndo: "元に戻す",
+
+
+
+  closedToday: "本日休業",
+
+
+
+
+  goFirstScreen: "最初の画面へ",
 
 
   similarCoursesHeading: "似ているコース",
@@ -1192,13 +1246,31 @@ const zh: Dictionary = {
   shareMoreApps: "更多",
   shareKakaoShort: "KakaoTalk",
   shareSaveImageShort: "保存图片",
-  courseSummary: "首尔全域 · 预计{minutes}分钟",
+  courseSummary: "预计{minutes}分钟",
   reorderAria: "调整顺序(拖动)",
   pinStopAria: "固定此地点位置",
   unpinStopAria: "取消固定",
   swapToggleAria: "查看其他地点",
 
   duelLabel: "二选一",
+
+
+  closedSwapHeading: "{day}休息，已替换。",
+
+
+  closedSwapToday: "今天",
+
+
+  closedSwapUndo: "撤销",
+
+
+
+  closedToday: "今日休息",
+
+
+
+
+  goFirstScreen: "返回首页",
 
 
   similarCoursesHeading: "相似路线",

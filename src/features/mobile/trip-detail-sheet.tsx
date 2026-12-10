@@ -45,6 +45,7 @@ import type { TranslationKey } from "@/features/mobile/i18n/translations";
 import { MENU_ROW, menuIcon, menuRowTone } from "@/features/mobile/menu-styles";
 import { Toast } from "@/features/mobile/toast";
 import { SimilarCourses } from "@/features/mobile/similar-courses";
+import { checkOpen, seoulToday, type OpenStatus } from "@/features/mobile/open-check";
 import { VISIBILITY_LABEL_KEYS, VisibilityMenuItems } from "@/features/mobile/visibility-menu";
 import { cn } from "@/lib/utils";
 
@@ -93,6 +94,8 @@ type TripDetailSheetProps = {
   // "비슷한 코스" under the stops (similar-courses.tsx); tapping one opens it in place of this one.
   similarTrips?: FeedTrip[];
   onOpenTrip?: (trip: FeedTrip) => void;
+  // Given for your own and saved courses: each stop is checked against today's hours and a closed one says so.
+  checkTodayHours?: boolean;
 };
 
 const visibilityLabelKey: Record<FeedTrip["visibility"], TranslationKey> = {
@@ -178,6 +181,7 @@ export function TripDetailSheet({
   onToggleSave,
   onOpenTrip,
   similarTrips,
+  checkTodayHours = false,
   trip,
 }: TripDetailSheetProps) {
   const t = useT();
@@ -304,6 +308,23 @@ export function TripDetailSheet({
   }, [shareMessage]);
 
   const places = getPlacesByIds(trip.placeIds);
+  // Today's open/closed per stop (own and saved courses only, so browsing other courses costs no lookups).
+  const [todayStatus, setTodayStatus] = useState<Record<string, OpenStatus>>({});
+  const placeIdsKey = trip.placeIds.join(",");
+  useEffect(() => {
+    if (!checkTodayHours) {
+      return;
+    }
+    let live = true;
+    void checkOpen(getPlacesByIds(placeIdsKey.split(",")), seoulToday()).then((status) => {
+      if (live) {
+        setTodayStatus(status);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [checkTodayHours, placeIdsKey]);
   const localizedPlaces = places.map((place) => localizePlace(place, locale));
   const localizedTrip = localizeTrip(trip, locale);
 
@@ -858,6 +879,9 @@ export function TripDetailSheet({
                 >
                   <h3 className="truncate text-[1.0625rem] font-bold">{place.name}</h3>
                   <p className="mt-0.5 text-sm text-muted">
+                    {todayStatus[place.id] === "closed" && (
+                      <span className="font-bold text-danger">{t("closedToday")} · </span>
+                    )}
                     {place.source === "dining"
                       ? placeSubtitle(place, categoryText(place, categoryLabel), locale)
                       : `${place.area} · ${place.duration} · ${place.fee}`}

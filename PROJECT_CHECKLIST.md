@@ -2101,6 +2101,28 @@ Verification:
 - Browser: the pills read 대안 in blue, the panel lists 3; `/api/log` choice → 200, a bad duel → 400; the duel card voted once (100% / 0%, 1명이 골랐어요), then that test vote was deleted from the database and the device.
 - Not done: ranking does not use the duel or choice data yet (needs some votes first). The log sheet’s Apps Script receives a new kind `choice`; check that it lands in the sheet as expected.
 
+### Mobile Phase DI: No Closed Stops in a Recommendation (2026-12-09)
+
+Status: Done, committed 2026-12-10
+
+User: "애초에 휴무면 추천을 안 하면 좋을텐데". Checking every candidate would cost hundreds of lookups per recommendation, so only the final stops are checked (user chose this).
+
+- [x] `src/lib/server/google-places.ts`: the Google lookup shared by `/api/place-live` (refactored onto it) and the new `/api/place-open`; also reads `regularOpeningHours.periods`, and `opensOnDay()` (a period without a close = around the clock). A daily budget of Details calls per server instance (`GOOGLE_PLACES_DAILY_BUDGET`, default 1500): past it the answer is "unknown".
+- [x] `POST /api/place-open { day, places }` (≤12, day 0 = Sunday) → `{ status: { id: open | closed | unknown } }`, all looked up at once.
+- [x] After a recommendation (`open-check.ts`): the day comes from the sentence (모레, 내일/tomorrow, 월~일요일, 토욜/주말/weekend → Saturday; else today in Seoul). Stops closed that day are swapped, before the course shows, for the first of 3 nearby alternatives (`rankReplacementStops`) not known to be closed; one more batched check. 3.5 s timeout: a slow or failed check changes nothing. A box under the introduction says "오늘 쉬는 곳이 있어서 바꿨어요" (or the weekday), lists "A → B" and offers "원래대로 되돌리기".
+- [x] Your own and saved courses: each stop is checked against today when the course opens, and a closed one shows "오늘 휴무 ·" in red before its details. Other people’s courses are not checked (no lookups while browsing).
+
+Verification:
+
+- Passed: `tsc --noEmit`, `pnpm lint` (0 errors).
+- `/api/place-open`: 서울 숭례문 closed on Monday and open on Wednesday, 여의도한강공원 open, a place without hours unknown; 480 ms cold, 84 ms with cached IDs.
+- End to end ("월요일에 숭례문이랑 남대문시장 둘러보는 코스"): 덕수궁 → 서울 한국은행 본관, 서울 숭례문 → 환구단 before the course showed (two /api/place-open calls, ~0.5 s each); the introduction was rewritten for the new stops (one /api/describe-course call); "원래대로 되돌리기" brought back the original five stops and the box went away.
+- [x] After a swap the introduction is written again for the new stops (it named the closed places otherwise).
+- [x] The notice sits under the introduction, aligned with it (no box): "월요일 휴무라 변경했어요." with "되돌리기" at the right, then one "덕수궁 → 서울 한국은행 본관" line per swap (user wording).
+- [x] Course heading: the "서울 전역 · 예상 N분" line is gone; the time joins the sentence line ("숭례문 코스 · 예상 342분", the sentence truncates first). Without an AI title the sentence is the heading and "예상 N분" sits under it.
+- [x] First-screen sheet: the frosted backdrop blurs half as much (28px → 14px, saturate 1.6 → 1.3), and letting go at half opens it all the way (half is no longer a resting place when dragged).
+- [x] The small logo at the top (shown once the title scrolls away) is a button, "첫 화면으로": from a course it closes the course the same way Back does (cancels a generation in flight; the history entry pops), then scrolls to the top. Picked over a separate home button (user).
+
 Deployment note (2026-12-02): Vercel did not pick up the push of 27a440f (no status on the commit after 10+ minutes, while earlier commits got "Deployment has completed" within minutes); an empty commit (d94511e) re-triggered it and it deployed.
 - [x] A vote can be taken back or changed: tapping the picked course again cancels it (`DELETE /api/duels`, and the pair is forgotten on the device), tapping the other one moves the vote (the POST overwrites). Opening a course is now a small "코스 보기 ›" link under each side, so the picture is always the vote; the footer says "N명이 골랐어요 · 다시 누르면 취소, 다른 쪽을 누르면 바꿔요".
 - [x] Small map inside a stop’s alternatives panel (`swap-mini-map.tsx`; user: list and the big map at the top could not be seen together, and the big map did not zoom to the area): 176 px, fitted to the stop and its alternatives, with the stop’s number, the stops before and after it faded with the walk dashed, and A/B/C. Tapping a letter (or the row’s name) picks it out: the letter turns blue, the place’s name shows above it in a dark pill, and its row in the list is tinted; tapping the pill, or the row again, opens the place. Fixed map (no drag/zoom) since it sits in the scrolling page.

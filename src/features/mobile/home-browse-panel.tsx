@@ -607,6 +607,10 @@ export function HomeTrendSheet({
     if (drag.fromList && released < drag.startTop - 24 && drag.velocity <= 0.2) {
       target = "open";
     }
+    // Half is not a place to stop: let go there and the sheet opens all the way.
+    if (target === "half") {
+      target = "open";
+    }
     dragTopRef.current = null;
     settleTo(target);
   }

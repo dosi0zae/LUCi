@@ -115,6 +115,7 @@ import { HomeTrendSheet, type HomeBrowseSort, type TrendSheetMode } from "@/feat
 import { logChoice } from "@/features/mobile/choice-log";
 import { findSimilarTrips } from "@/features/mobile/similar-courses";
 import { SwapMiniMap } from "@/features/mobile/swap-mini-map";
+import { dayFromPrompt, seoulToday, swapClosedStops, type ClosedSwap } from "@/features/mobile/open-check";
 
 // There's no bottom tab bar: home is the base screen, explore opens from a floating
 // button on it, and profile from the avatar in its top-right corner. Ranking lives inside
@@ -137,6 +138,11 @@ const OTHER_PLACES_PER_CATEGORY = 6;
 const NEARBY_LABELS = ["A", "B", "C", "D", "E"];
 // How many alternatives a stop's panel offers (the user found five too many).
 const SWAP_CANDIDATES = 3;
+
+// A weekday (0 = Sunday) by name in the viewer's language (7 Jan 2024 was a Sunday).
+function weekdayName(day: number, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 7 + day)));
+}
 
 function formatDistance(km: number): string {
   return km < 1 ? `${Math.round(km * 1000)}m` : `${km.toFixed(1)}km`;
@@ -775,6 +781,9 @@ export function MobileAppShell() {
   } | null>(null);
   // What the request could not get (another city, a condition the data does not hold...): small notes under the introduction.
   const [courseNotices, setCourseNotices] = useState<string[]>([]);
+  // Stops of a fresh recommendation that were closed on the day and got swapped for open ones (see open-check.ts),
+  // with the course as it came, so the swap can be undone.
+  const [closedSwaps, setClosedSwaps] = useState<{ swaps: ClosedSwap[]; originalIds: string[]; day: number } | null>(null);
   // The AI's answer for each radius tried on the current request, so stepping back restores that answer whole (stops, title,
   // introduction), not only its stops.
   const aiRadiusCacheRef = useRef<
@@ -1387,6 +1396,7 @@ export function MobileAppShell() {
     setRecommendReason(null);
     setCourseTitle(null);
     setCourseNotices([]);
+    setClosedSwaps(null);
     setIsAiCourse(true);
     setUsedAI(false);
     const effectiveRadius = radiusOverride ?? radiusKm;
@@ -1421,8 +1431,26 @@ export function MobileAppShell() {
 
       await ensureDiningLoadedForIds(data.placeIds);
       if (isCancelled()) return;
+      // Stops closed on the day the sentence means are swapped for open ones nearby before the course shows.
+      const day = dayFromPrompt(nextPrompt);
+      const checked = await swapClosedStops(
+        data.placeIds.filter((id: unknown): id is string => typeof id === "string"),
+        day,
+        typeof data.areaFilter === "string" ? data.areaFilter : null,
+      );
+      if (isCancelled()) return;
+      if (checked.swaps.length > 0) {
+        await ensureDiningLoadedForIds(checked.ids);
+        setClosedSwaps({ swaps: checked.swaps, originalIds: data.placeIds, day });
+        data.placeIds = checked.ids;
+      }
       replaceChain(data.placeIds);
       setRecommendReason(typeof data.reason === "string" ? data.reason : null);
+      // The introduction was written for the stops as they came: after a swap it is written again for the new set (the
+      // re-description below runs when the set it was written for differs from the one shown).
+      if (checked.swaps.length > 0) {
+        describedKeyRef.current = checked.swaps.reduce((ids, swap) => ids.map((id) => (id === swap.toId ? swap.fromId : id)), [...data.placeIds]).sort().join(",");
+      }
       setCourseTitle(typeof data.title === "string" && data.title ? { title: data.title, prompt: nextPrompt } : null);
       setUsedAI(data.usedAI === true);
       setLastRecommendation({
@@ -2719,14 +2747,18 @@ export function MobileAppShell() {
                     {courseTitle && courseTitle.prompt === submittedPrompt ? (
                       <>
                         <h2 className="mt-5 break-keep text-2xl font-extrabold leading-8 tracking-tight text-balance min-[360px]:text-[1.75rem] min-[360px]:leading-9">{courseTitle.title}</h2>
-                        <p className="mt-2 line-clamp-1 text-sm text-muted">{submittedPrompt}</p>
+                        {/* The sentence asked, then the time the course takes, on one line (the sentence gives way first). */}
+                        <p className="mt-2 flex min-w-0 text-sm text-muted">
+                          <span className="truncate">{submittedPrompt}</span>
+                          <span className="shrink-0 whitespace-pre">{" · "}{t("courseSummary", { minutes: getTotalMinutes(chainPlaces) })}</span>
+                        </p>
                       </>
                     ) : (
-                      <h2 className="mt-5 break-keep text-2xl font-extrabold leading-8 tracking-tight text-balance min-[360px]:text-[1.75rem] min-[360px]:leading-9">{submittedPrompt}</h2>
+                      <>
+                        <h2 className="mt-5 break-keep text-2xl font-extrabold leading-8 tracking-tight text-balance min-[360px]:text-[1.75rem] min-[360px]:leading-9">{submittedPrompt}</h2>
+                        <p className="mt-2 text-sm text-muted">{t("courseSummary", { minutes: getTotalMinutes(chainPlaces) })}</p>
+                      </>
                     )}
-                    <p className="mt-2 text-sm font-semibold leading-5 text-muted-strong">
-                      {t("courseSummary", { minutes: getTotalMinutes(chainPlaces) })}
-                    </p>
                     {radiusMessage && (
                       <p className="mt-1 text-sm font-semibold text-danger">{radiusMessage}</p>
                     )}
@@ -2735,6 +2767,31 @@ export function MobileAppShell() {
                     </div>
                     {recommendReason && (
                       <p className={cn("mt-4 break-keep text-[0.9375rem] leading-6 text-muted-strong text-pretty transition-opacity duration-300", isDescribing && "opacity-50")}>{recommendReason}</p>
+                    )}
+                    {/* Stops that were closed on the day and were swapped for open ones, with a way back. */}
+                    {closedSwaps && (
+                      <div className="mt-3 text-sm leading-6">
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="font-bold text-muted-strong">
+                            {t("closedSwapHeading", { day: closedSwaps.day === seoulToday() ? t("closedSwapToday") : weekdayName(closedSwaps.day, locale) })}
+                          </p>
+                          <button
+                            className="shrink-0"
+                            onClick={() => {
+                              replaceChain(closedSwaps.originalIds);
+                              setClosedSwaps(null);
+                            }}
+                            type="button"
+                          >
+                            <span className="text-sm font-bold text-primary">{t("closedSwapUndo")}</span>
+                          </button>
+                        </div>
+                        {closedSwaps.swaps.map((swap) => (
+                          <p className="break-keep text-muted" key={swap.fromId}>
+                            {[swap.fromId, swap.toId].map((id) => (getPlaceById(id) ? localizePlace(getPlaceById(id) as MobilePlace, locale).name : "")).join(" → ")}
+                          </p>
+                        ))}
+                      </div>
                     )}
                     {courseNotices.length > 0 && (
                       <ul className="mt-3 grid gap-1.5 rounded-2xl bg-surface-muted px-3.5 py-3">
@@ -3275,15 +3332,28 @@ export function MobileAppShell() {
             />
             {activeTab === "home" && (
               <>
-            <div
+            {/* The logo goes back to the first screen (the same as Back from a course), or to its top when already there. */}
+            <button
+              aria-label={t("goFirstScreen")}
               className={cn(
-                "pointer-events-none absolute left-5 [top:calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-10 items-center transition-opacity duration-300",
-                isTitleScrolledAway ? "opacity-100" : "opacity-0",
+                "absolute left-5 [top:calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-10 items-center transition-opacity duration-300",
+                isTitleScrolledAway ? "opacity-100" : "pointer-events-none opacity-0",
               )}
+              onClick={() => {
+                if (hasResult || isGenerating) {
+                  courseRunRef.current += 1; // cancels a generation still in flight
+                  setIsGenerating(false);
+                  setIsRecommending(false);
+                  setSubmittedPrompt("");
+                }
+                document.querySelector<HTMLElement>(".app-scroll-area")?.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              tabIndex={isTitleScrolledAway ? 0 : -1}
+              type="button"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img alt="Trip Chain" className="block h-[1.375rem] w-auto" src="/tripchain-logo-horizontal.svg" />
-            </div>
+              <img alt="" className="block h-[1.375rem] w-auto" src="/tripchain-logo-horizontal.svg" />
+            </button>
             <button
               aria-label={t("navProfile")}
               className="absolute right-4 [top:calc(0.75rem+env(safe-area-inset-top))] z-20 ios-glass grid h-11 w-11 place-items-center rounded-full text-muted-strong"
@@ -3527,6 +3597,7 @@ export function MobileAppShell() {
             onToggleLike={toggleLike}
             onToggleSave={toggleSave}
             onOpenTrip={(trip) => viewTrip(trip)}
+            checkTodayHours={openTrip.isMine || savedIds.has(openTrip.id)}
             similarTrips={similarToOpenTrip}
             trip={openTrip}
           />
