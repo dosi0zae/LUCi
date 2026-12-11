@@ -3384,7 +3384,8 @@ export function MobileAppShell() {
             onClick={() => setIsMenuOpen(true)}
             type="button"
           >
-            <MenuIcon className="h-[1.375rem] w-[1.375rem]" />
+            {/* A size up from the other 22 px icons: three thin lines read smaller than the bell across from it. */}
+            <MenuIcon className="h-[1.625rem] w-[1.625rem]" />
           </button>
         )}
         {activeTab === "home" && !hasResult && !isGenerating && (
