@@ -1,3 +1,4 @@
+import { normalizeTastePicks, tastePace, withTastePreference, type TastePicks } from "@/features/mobile/taste-picks";
 import { after, NextRequest, NextResponse } from "next/server";
 import { logToSheet } from "@/features/mobile/log-sheet";
 import {
@@ -805,6 +806,7 @@ export async function POST(request: NextRequest) {
   let anchor: { lat: number; lng: number } | null = null;
   let radiusKm: number | undefined;
   let bookmarkedPlaceIds: string[] = [];
+  let tastePicks: TastePicks | null = null;
   // Asked again only because the radius was stepped: the same sentence, so it is not logged a second time.
   let radiusStep = false;
 
@@ -823,6 +825,7 @@ export async function POST(request: NextRequest) {
     if (typeof body?.radiusKm === "number") {
       radiusKm = body.radiusKm;
     }
+    tastePicks = normalizeTastePicks(body?.taste);
     if (Array.isArray(body?.bookmarkedPlaceIds)) {
       bookmarkedPlaceIds = body.bookmarkedPlaceIds.filter((id: unknown): id is string => typeof id === "string");
     }
@@ -863,7 +866,8 @@ export async function POST(request: NextRequest) {
   }
   // (Only a Seoul district named in the sentence counts as naming Seoul: a map lookup of "해운대" must not.)
   const notices = requestNotices(prompt, locale, Boolean(promptAreaMatch));
-  const preference = derivePreference(bookmarkedPlaceIds);
+  // What the person picked under 내 취향 comes first, then what their bookmarks say.
+  const preference = withTastePreference(derivePreference(bookmarkedPlaceIds), tastePicks);
   const intent = normalizeIntent(
     aiIntent,
     anchor,
@@ -875,6 +879,12 @@ export async function POST(request: NextRequest) {
     preference,
   );
   Object.assign(intent, indoorChoice(prompt, aiIntent));
+  // Their usual pace fills in what the sentence leaves open ("balanced" is the read's default, so a picked pace stands
+  // in for it).
+  const pickedPace = tastePace(tastePicks);
+  if (pickedPace && (!intent.pace || intent.pace === "balanced")) {
+    intent.pace = pickedPace;
+  }
 
   // A limit on the whole course ("4시간 이내"): fewer stops are asked for from the start (about 70 minutes each with the
   // walk between), and the finished course is cut to fit below, because a meal and a café are woven in after the pick.

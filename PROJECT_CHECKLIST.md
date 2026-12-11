@@ -2123,6 +2123,31 @@ Verification:
 - [x] First-screen sheet: the frosted backdrop blurs half as much (28px → 14px, saturate 1.6 → 1.3), and letting go at half opens it all the way (half is no longer a resting place when dragged).
 - [x] The small logo at the top (shown once the title scrolls away) is a button, "첫 화면으로": from a course it closes the course the same way Back does (cancels a generation in flight; the history entry pops), then scrolls to the top. Picked over a separate home button (user).
 
+### Mobile Phase DJ: 내 취향 찾기 (2026-12-11)
+
+Status: Done
+
+User: "프로필에서 내 취향 찾기… 몇 개의 선택지들을 고르면 그걸 토대로 나를 위한 알고리즘 세팅" (instead of a taste summary learned only after many courses). A first version for the user to judge.
+
+- [x] `taste-picks.ts`: picks = kinds (전시·미술관, 궁·역사, 골목 산책, 공원·한강, 야경, 체험, 시장, 카페, 맛집), moods (조용한, 활기찬, 감성적인, 이색적인), pace (여유롭게/적당히/알차게), time (오전/오후/저녁/상관없어요); each kind and mood maps to place categories and attribute tags. `normalizeTastePicks` keeps only known values.
+- [x] `taste-sheet.tsx`: four questions, one screen each, progress bars, 건너뛰기/다음/완료, back steps back; "나의 취향 초기화" when picks exist. Profile: a "내 취향 찾기" row under the stats; once set it reads "내 취향" with one summary line ("전시·미술관, 골목 산책 좋아하는 조용한 여행자") and a chip per pick.
+- [x] Stored in `tripchain:profile` (`tastePicks`) and, signed in, on the account (`profiles.taste jsonb`, applied to the live DB; PUT `/api/me/profile { taste }`, GET returns it). The account’s picks win on sign-in; an account without picks takes the device’s.
+- [x] Used by: AI recommendations (sent as `taste`; picked categories and tags come before the bookmark-learned ones; pace stands in for the read’s default "balanced", time fills an unsaid start time), plain courses (same preference merge) and the explore order (picks vote like saved places, weight 3). Dining kinds (카페, 맛집) show in the profile but do not steer recommendations (meals and cafés are woven in anyway).
+
+Verification:
+
+- Passed: `tsc --noEmit`, `pnpm lint` (0 errors).
+- Browser (local sign-in state set by hand, restored after): profile row → four questions → saved; the profile shows the summary and chips; `tripchain:profile.tastePicks` holds the picks; no console errors.
+- `/api/recommend "종로구 코스"`: none → 북촌, 창덕궁, a restaurant, 익선동; 전시+골목·조용·여유 → 삼청동길, 북촌, 창덕궁, 낙산공원; 궁·야경·활기·알차게 → 이화동 벽화마을, 창덕궁, two restaurants. A nudge, not a filter.
+- Account sync checked with the user’s real sign-in: the picks reached `profiles.taste`.
+
+Follow-ups the same day (user):
+
+- [x] Renamed 나의 취향 / 나의 취향 찾기; a light-bulb icon (`BulbIcon`; the sparkle was the constellation-card button’s); the row uses the duel card’s blue border and tint (참여하는 상자). Profile header: no box or dividers, the numbers one small line ("3 만든 코스 0 팔로워 0 팔로잉") above 프로필 편집.
+- [x] Your own picture in the top-right corner of your course opens your profile.
+- [x] Questions are now this-or-that cards (6): 요즘 뜨는 핫플 / 아는 사람만 아는 로컬, 새로운 경험에 도전 / 검증된 곳으로 안전하게, 북적이는 활기 / 한적한 여유, 옛 서울의 역사·전통 / 지금 서울의 트렌드, 바깥 공기 마시며 / 실내에서 편하게, 몇 곳만 여유롭게 / 최대한 알차게 (the time-of-day question is gone). Drag the card toward a side or tap it; 둘 다 좋아요 and 건너뛰기 go on without a lean; the card flies off and the next one (peeking behind) comes up. Picks are `{ answers: { question: a | b | both } }`; the first version’s shape is dropped. Summary: the first three leanings ("로컬·한적·역사 여행자"). 핫플 vs 로컬 maps only to tags for now (no popularity signal in the data).
+- [x] Quiz screen: the top-left button is ✕ and closes the questions (nothing saved); "이전 질문" sits at the bottom left from the second question. The hint ("좌우로 밀거나 눌러서 골라요") is above the question, both left-aligned. Each side shows a light pictogram in a white circle (불꽃/가게, 로켓/방패, 사람들/잎, 궁궐 지붕/빌딩, 나무와 해/소파, 찻잔/번개); the left and right arrows sit in small circles at the card’s bottom.
+
 Deployment note (2026-12-02): Vercel did not pick up the push of 27a440f (no status on the commit after 10+ minutes, while earlier commits got "Deployment has completed" within minutes); an empty commit (d94511e) re-triggered it and it deployed.
 - [x] A vote can be taken back or changed: tapping the picked course again cancels it (`DELETE /api/duels`, and the pair is forgotten on the device), tapping the other one moves the vote (the POST overwrites). Opening a course is now a small "코스 보기 ›" link under each side, so the picture is always the vote; the footer says "N명이 골랐어요 · 다시 누르면 취소, 다른 쪽을 누르면 바꿔요".
 - [x] Small map inside a stop’s alternatives panel (`swap-mini-map.tsx`; user: list and the big map at the top could not be seen together, and the big map did not zoom to the area): 176 px, fitted to the stop and its alternatives, with the stop’s number, the stops before and after it faded with the walk dashed, and A/B/C. Tapping a letter (or the row’s name) picks it out: the letter turns blue, the place’s name shows above it in a dark pill, and its row in the list is tinted; tapping the pill, or the row again, opens the place. Fixed map (no drag/zoom) since it sits in the scrolling page.

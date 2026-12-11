@@ -40,11 +40,13 @@ export type OwnProfile = {
   hasOwnPicture: boolean;
   followers: number;
   following: number;
+  // 내 취향 picks (taste-picks.ts) kept on the account, or null.
+  taste: unknown;
 };
 
 export async function readOwnProfile(profileId: string): Promise<OwnProfile | null> {
-  const [row] = await query<PictureRow & { display_name: string | null; name: string; followers: number; following: number }>(
-    `select ${PICTURE_COLUMNS}, p.display_name, p.name,
+  const [row] = await query<PictureRow & { display_name: string | null; name: string; taste: unknown; followers: number; following: number }>(
+    `select ${PICTURE_COLUMNS}, p.display_name, p.name, p.taste,
             (select count(*)::int from follows where followee_id = p.id) as followers,
             (select count(*)::int from follows where follower_id = p.id) as following
      from profiles p where p.id = $1`,
@@ -62,6 +64,7 @@ export async function readOwnProfile(profileId: string): Promise<OwnProfile | nu
     hasOwnPicture: row.has_avatar,
     followers: row.followers,
     following: row.following,
+    taste: row.taste ?? null,
   };
 }
 

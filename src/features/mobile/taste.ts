@@ -1,4 +1,5 @@
 import { getPlacesByIds, isDiningCategory, type FeedTrip, type MobilePlace } from "@/features/mobile/mobile-data";
+import { tasteToPreference, type TastePicks } from "@/features/mobile/taste-picks";
 
 // "나의 취향" for ordering the Explore feed, learned only from what the user has done on this
 // device: places they saved, courses they saved, and courses they liked. Each signal votes for
@@ -6,6 +7,7 @@ import { getPlacesByIds, isDiningCategory, type FeedTrip, type MobilePlace } fro
 const WEIGHT_SAVED_PLACE = 2;
 const WEIGHT_SAVED_TRIP = 1.5;
 const WEIGHT_LIKED_TRIP = 1;
+const WEIGHT_PICKED = 3;
 
 export type TasteProfile = {
   category: Map<string, number>;
@@ -24,6 +26,8 @@ export function buildTasteProfile(input: {
   likedTrips: FeedTrip[];
   savedTrips: FeedTrip[];
   savedPlaces: MobilePlace[];
+  // 내 취향 찾기: what the person said they like counts like a few saved places of those kinds.
+  picks?: TastePicks | null;
 }): TasteProfile {
   const profile: TasteProfile = {
     category: new Map(),
@@ -48,6 +52,14 @@ export function buildTasteProfile(input: {
 
   for (const place of input.savedPlaces) {
     addPlace(place, WEIGHT_SAVED_PLACE);
+  }
+  const said = tasteToPreference(input.picks ?? null);
+  for (const category of said.categories) {
+    vote(profile.category, category, WEIGHT_PICKED);
+    profile.total += WEIGHT_PICKED;
+  }
+  for (const tag of said.tags) {
+    vote(profile.tag, tag, WEIGHT_PICKED * 0.5);
   }
   for (const trip of input.savedTrips) {
     for (const place of getPlacesByIds(trip.placeIds)) {

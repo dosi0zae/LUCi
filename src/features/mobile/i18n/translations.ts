@@ -118,6 +118,172 @@ const ko = {
   unpinStopAria: "고정 해제",
   swapToggleAria: "다른 장소 보기",
 
+  tasteFind: "나의 취향 찾기",
+
+
+  tasteFindHint: "몇 가지만 고르면 추천이 나에게 맞춰져요",
+
+
+  tasteMine: "나의 취향",
+
+
+  tasteEdit: "수정",
+
+
+  tasteUsedFor: "추천과 탐색 순서에 반영돼요",
+
+  tasteBack: "이전",
+
+  tasteSkip: "건너뛰기",
+
+
+  tasteReset: "나의 취향 초기화",
+
+
+  tasteStep: "{n} / {total}",
+
+
+  tasteQ_fame: "어떤 곳이 끌려요?",
+
+
+
+  tasteA_fame: "요즘 뜨는 핫플",
+
+
+
+  tasteB_fame: "아는 사람만 아는 로컬",
+
+
+
+  tasteShortA_fame: "핫플",
+
+
+
+  tasteShortB_fame: "로컬",
+
+
+
+  tasteQ_novelty: "여행 스타일은?",
+
+
+
+  tasteA_novelty: "새로운 경험에 도전",
+
+
+
+  tasteB_novelty: "검증된 곳으로 안전하게",
+
+
+
+  tasteShortA_novelty: "도전",
+
+
+
+  tasteShortB_novelty: "안정",
+
+
+
+  tasteQ_mood: "어떤 분위기가 좋아요?",
+
+
+
+  tasteA_mood: "북적이는 활기",
+
+
+
+  tasteB_mood: "한적한 여유",
+
+
+
+  tasteShortA_mood: "활기",
+
+
+
+  tasteShortB_mood: "한적",
+
+
+
+  tasteQ_era: "어떤 서울이 더 궁금해요?",
+
+
+
+  tasteA_era: "옛 서울의 역사·전통",
+
+
+
+  tasteB_era: "요즘 서울의 트렌드",
+
+
+
+  tasteShortA_era: "역사",
+
+
+
+  tasteShortB_era: "트렌드",
+
+
+
+  tasteQ_setting: "어디가 더 좋아요?",
+
+
+
+  tasteA_setting: "바깥 공기 마시며",
+
+
+
+  tasteB_setting: "실내에서 편하게",
+
+
+
+  tasteShortA_setting: "야외",
+
+
+
+  tasteShortB_setting: "실내",
+
+
+
+  tasteQ_pace: "하루를 어떻게 보내요?",
+
+
+
+  tasteA_pace: "몇 곳만 여유롭게",
+
+
+
+  tasteB_pace: "최대한 알차게",
+
+
+
+  tasteShortA_pace: "여유롭게",
+
+
+
+  tasteShortB_pace: "알차게",
+
+
+
+  tastePrev: "이전 질문",
+
+
+
+
+  tasteCloseAria: "취향 찾기 닫기",
+
+
+
+
+  tasteBoth: "둘 다 좋아요",
+
+
+
+  tasteSwipeHint: "좌우로 밀거나 눌러서 골라요",
+
+
+  tasteSummary: "{traits} 여행자",
+
+
+
   duelLabel: "둘 중 어디?",
 
 
@@ -498,6 +664,172 @@ const en: Dictionary = {
   unpinStopAria: "Unpin",
   swapToggleAria: "See other places",
 
+  tasteFind: "Find my taste",
+
+
+  tasteFindHint: "Pick a few and recommendations fit you",
+
+
+  tasteMine: "My taste",
+
+
+  tasteEdit: "Edit",
+
+
+  tasteUsedFor: "Used for recommendations and the explore order",
+
+  tasteBack: "Back",
+
+  tasteSkip: "Skip",
+
+
+  tasteReset: "Reset my taste",
+
+
+  tasteStep: "{n} / {total}",
+
+
+  tasteQ_fame: "Which draws you more?",
+
+
+
+  tasteA_fame: "Today's hot spots",
+
+
+
+  tasteB_fame: "Local secrets",
+
+
+
+  tasteShortA_fame: "Hot spots",
+
+
+
+  tasteShortB_fame: "Local",
+
+
+
+  tasteQ_novelty: "Your travel style?",
+
+
+
+  tasteA_novelty: "Try something new",
+
+
+
+  tasteB_novelty: "Stick to the proven",
+
+
+
+  tasteShortA_novelty: "Adventurous",
+
+
+
+  tasteShortB_novelty: "Classic",
+
+
+
+  tasteQ_mood: "Which mood?",
+
+
+
+  tasteA_mood: "Busy and lively",
+
+
+
+  tasteB_mood: "Calm and quiet",
+
+
+
+  tasteShortA_mood: "Lively",
+
+
+
+  tasteShortB_mood: "Quiet",
+
+
+
+  tasteQ_era: "Which Seoul interests you more?",
+
+
+
+  tasteA_era: "Old Seoul's history",
+
+
+
+  tasteB_era: "Seoul's trends today",
+
+
+
+  tasteShortA_era: "History",
+
+
+
+  tasteShortB_era: "Trends",
+
+
+
+  tasteQ_setting: "Where would you rather be?",
+
+
+
+  tasteA_setting: "Out in the open air",
+
+
+
+  tasteB_setting: "Comfortably indoors",
+
+
+
+  tasteShortA_setting: "Outdoors",
+
+
+
+  tasteShortB_setting: "Indoors",
+
+
+
+  tasteQ_pace: "How full a day?",
+
+
+
+  tasteA_pace: "A few places, slowly",
+
+
+
+  tasteB_pace: "As much as I can",
+
+
+
+  tasteShortA_pace: "Slow",
+
+
+
+  tasteShortB_pace: "Packed",
+
+
+
+  tastePrev: "Previous",
+
+
+
+
+  tasteCloseAria: "Close",
+
+
+
+
+  tasteBoth: "I like both",
+
+
+
+  tasteSwipeHint: "Swipe or tap to choose",
+
+
+  tasteSummary: "Traveler: {traits}",
+
+
+
   duelLabel: "Which one?",
 
 
@@ -875,6 +1207,172 @@ const ja: Dictionary = {
   unpinStopAria: "固定を解除",
   swapToggleAria: "ほかの場所を見る",
 
+  tasteFind: "好みを見つける",
+
+
+  tasteFindHint: "いくつか選ぶとおすすめがあなた向けに",
+
+
+  tasteMine: "わたしの好み",
+
+
+  tasteEdit: "編集",
+
+
+  tasteUsedFor: "おすすめと探索の並びに反映されます",
+
+  tasteBack: "戻る",
+
+  tasteSkip: "スキップ",
+
+
+  tasteReset: "好みをリセット",
+
+
+  tasteStep: "{n} / {total}",
+
+
+  tasteQ_fame: "どちらに惹かれる？",
+
+
+
+  tasteA_fame: "今話題のスポット",
+
+
+
+  tasteB_fame: "知る人ぞ知るローカル",
+
+
+
+  tasteShortA_fame: "話題",
+
+
+
+  tasteShortB_fame: "ローカル",
+
+
+
+  tasteQ_novelty: "旅のスタイルは？",
+
+
+
+  tasteA_novelty: "新しい体験に挑戦",
+
+
+
+  tasteB_novelty: "定番で安心",
+
+
+
+  tasteShortA_novelty: "挑戦",
+
+
+
+  tasteShortB_novelty: "定番",
+
+
+
+  tasteQ_mood: "どんな雰囲気が好き？",
+
+
+
+  tasteA_mood: "にぎやかな活気",
+
+
+
+  tasteB_mood: "のんびり静か",
+
+
+
+  tasteShortA_mood: "にぎやか",
+
+
+
+  tasteShortB_mood: "静か",
+
+
+
+  tasteQ_era: "どっちのソウルが気になる？",
+
+
+
+  tasteA_era: "昔のソウルの歴史・伝統",
+
+
+
+  tasteB_era: "今のソウルのトレンド",
+
+
+
+  tasteShortA_era: "歴史",
+
+
+
+  tasteShortB_era: "トレンド",
+
+
+
+  tasteQ_setting: "どっちが好き？",
+
+
+
+  tasteA_setting: "外の空気を感じて",
+
+
+
+  tasteB_setting: "室内でゆったり",
+
+
+
+  tasteShortA_setting: "屋外",
+
+
+
+  tasteShortB_setting: "屋内",
+
+
+
+  tasteQ_pace: "一日の過ごし方は？",
+
+
+
+  tasteA_pace: "少しの場所をゆったり",
+
+
+
+  tasteB_pace: "できるだけぎっしり",
+
+
+
+  tasteShortA_pace: "ゆったり",
+
+
+
+  tasteShortB_pace: "ぎっしり",
+
+
+
+  tastePrev: "前の質問",
+
+
+
+
+  tasteCloseAria: "閉じる",
+
+
+
+
+  tasteBoth: "どっちも好き",
+
+
+
+  tasteSwipeHint: "左右にスワイプかタップで選んでね",
+
+
+  tasteSummary: "{traits}な旅行者",
+
+
+
   duelLabel: "どっちにする？",
 
 
@@ -1251,6 +1749,172 @@ const zh: Dictionary = {
   pinStopAria: "固定此地点位置",
   unpinStopAria: "取消固定",
   swapToggleAria: "查看其他地点",
+
+  tasteFind: "找到我的偏好",
+
+
+  tasteFindHint: "选几项，推荐就更适合你",
+
+
+  tasteMine: "我的偏好",
+
+
+  tasteEdit: "修改",
+
+
+  tasteUsedFor: "会用于推荐和探索排序",
+
+  tasteBack: "上一步",
+
+  tasteSkip: "跳过",
+
+
+  tasteReset: "重置我的偏好",
+
+
+  tasteStep: "{n} / {total}",
+
+
+  tasteQ_fame: "哪种更吸引你？",
+
+
+
+  tasteA_fame: "当下热门打卡地",
+
+
+
+  tasteB_fame: "内行人才知道的本地店",
+
+
+
+  tasteShortA_fame: "热门",
+
+
+
+  tasteShortB_fame: "本地",
+
+
+
+  tasteQ_novelty: "你的旅行风格？",
+
+
+
+  tasteA_novelty: "挑战新体验",
+
+
+
+  tasteB_novelty: "选稳妥的经典",
+
+
+
+  tasteShortA_novelty: "爱尝鲜",
+
+
+
+  tasteShortB_novelty: "求稳",
+
+
+
+  tasteQ_mood: "喜欢什么氛围？",
+
+
+
+  tasteA_mood: "热闹有活力",
+
+
+
+  tasteB_mood: "安静悠闲",
+
+
+
+  tasteShortA_mood: "热闹",
+
+
+
+  tasteShortB_mood: "安静",
+
+
+
+  tasteQ_era: "你更好奇哪个首尔？",
+
+
+
+  tasteA_era: "老首尔的历史传统",
+
+
+
+  tasteB_era: "当下首尔的潮流",
+
+
+
+  tasteShortA_era: "历史",
+
+
+
+  tasteShortB_era: "潮流",
+
+
+
+  tasteQ_setting: "更喜欢哪里？",
+
+
+
+  tasteA_setting: "在户外呼吸新鲜空气",
+
+
+
+  tasteB_setting: "在室内舒舒服服",
+
+
+
+  tasteShortA_setting: "户外",
+
+
+
+  tasteShortB_setting: "室内",
+
+
+
+  tasteQ_pace: "一天怎么安排？",
+
+
+
+  tasteA_pace: "慢慢逛几个地方",
+
+
+
+  tasteB_pace: "尽量安排满",
+
+
+
+  tasteShortA_pace: "悠闲",
+
+
+
+  tasteShortB_pace: "充实",
+
+
+
+  tastePrev: "上一题",
+
+
+
+
+  tasteCloseAria: "关闭",
+
+
+
+
+  tasteBoth: "两个都喜欢",
+
+
+
+  tasteSwipeHint: "左右滑动或点击选择",
+
+
+  tasteSummary: "{traits}型旅行者",
+
+
 
   duelLabel: "二选一",
 

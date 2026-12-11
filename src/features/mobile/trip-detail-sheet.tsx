@@ -81,6 +81,8 @@ type TripDetailSheetProps = {
   onSetVisibility: (id: string, visibility: FeedTrip["visibility"]) => void;
   onLoadToChain: (trip: FeedTrip) => void;
   onOpenAuthor: (handle: string) => void;
+  // Your own picture in the top-right corner of your course: to your profile.
+  onOpenMyProfile?: () => void;
   onSetCover: (tripId: string, placeId: string) => void;
   // Tapping a spot opens its place sheet, which can bookmark it or add it to the user's course.
   bookmarkedPlaceIds: Set<string>;
@@ -170,6 +172,7 @@ export function TripDetailSheet({
   onSetVisibility,
   onLoadToChain,
   onOpenAuthor,
+  onOpenMyProfile,
   onSetCover,
   bookmarkedPlaceIds,
   chainIds,
@@ -714,10 +717,21 @@ export function TripDetailSheet({
       >
         <ArrowLeftIcon className="h-[1.375rem] w-[1.375rem]" />
       </button>
-      {(trip.isMine || trip.isSample) && (
-        <span className="pointer-events-none absolute right-4 [top:calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-10 items-center">
-          {trip.isMine ? <MyBadge /> : <SampleBadge />}
-        </span>
+      {trip.isMine && onOpenMyProfile ? (
+        <button
+          aria-label={t("navProfile")}
+          className="absolute right-4 [top:calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-10 items-center transition active:scale-95"
+          onClick={onOpenMyProfile}
+          type="button"
+        >
+          <MyBadge />
+        </button>
+      ) : (
+        (trip.isMine || trip.isSample) && (
+          <span className="pointer-events-none absolute right-4 [top:calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-10 items-center">
+            {trip.isMine ? <MyBadge /> : <SampleBadge />}
+          </span>
+        )
       )}
 
       <div

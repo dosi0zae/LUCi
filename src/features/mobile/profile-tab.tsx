@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { BookmarkIcon, EyeIcon, HeartIcon, SlidersIcon, UserIcon } from "@/components/layout/app-icons";
+import { BookmarkIcon, BulbIcon, ChevronDownIcon, EyeIcon, HeartIcon, SlidersIcon, UserIcon } from "@/components/layout/app-icons";
+import type { TastePicks } from "@/features/mobile/taste-picks";
+import { tasteLabels, tasteSummary } from "@/features/mobile/taste-sheet";
 import { loadGoogleScript, requestGoogleAccessToken, type GoogleAccount } from "@/features/mobile/google-auth";
 import { SlidingTabs } from "@/features/mobile/sliding-tabs";
 import { useHorizontalSwipe } from "@/features/mobile/use-swipe";
@@ -39,6 +41,9 @@ type ProfileTabProps = {
   // With an account the server knows: real follower numbers and a way to change the name and picture.
   followCounts?: { followers: number; following: number } | null;
   onEditProfile?: () => void;
+  // "내 취향 찾기": the picks so far (null = not set) and the way to the questions.
+  tastePicks: TastePicks | null;
+  onOpenTaste: () => void;
 };
 
 type ProfileSubTab = "mine" | "saved" | "liked" | "recent" | "settings";
@@ -181,6 +186,8 @@ export function ProfileTab({
   savedIds,
   savedTrips,
   signInError,
+  tastePicks,
+  onOpenTaste,
 }: ProfileTabProps) {
   const t = useT();
   const { locale } = useLocale();
@@ -266,64 +273,101 @@ export function ProfileTab({
 
   return (
     <div className="px-5 py-4">
-      <div className="flex items-center gap-3">
-        {account?.picture ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            alt=""
-            className="h-16 w-16 shrink-0 rounded-full object-cover"
-            referrerPolicy="no-referrer"
-            src={account.picture}
-          />
-        ) : (
-          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-strong">
-            <UserIcon className="h-8 w-8" />
-          </span>
-        )}
-        <div className="min-w-0">
-          <h2 className="truncate text-xl font-extrabold">{account?.name ?? t("travelerName")}</h2>
-          <p className="truncate text-sm text-muted">{account?.email ?? "@trip.chain.user"}</p>
+      {/* Me: who I am, my numbers in one quiet line, then the way to change my name and picture. */}
+      <div>
+        <div className="flex items-center gap-3">
+          {account?.picture ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              alt=""
+              className="h-16 w-16 shrink-0 rounded-full object-cover"
+              referrerPolicy="no-referrer"
+              src={account.picture}
+            />
+          ) : (
+            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-strong">
+              <UserIcon className="h-8 w-8" />
+            </span>
+          )}
+          <div className="min-w-0">
+            <h2 className="truncate text-xl font-extrabold">{account?.name ?? t("travelerName")}</h2>
+            <p className="truncate text-sm text-muted">{account?.email ?? "@trip.chain.user"}</p>
+          </div>
+          <Button className="ml-auto" onClick={onToggleSignIn} shape="pill" size="sm" variant="secondary">
+            {t("signOut")}
+          </Button>
         </div>
-        <Button className="ml-auto" onClick={onToggleSignIn} shape="pill" size="sm" variant="secondary">
-          {t("signOut")}
-        </Button>
-      </div>
-      {onEditProfile && (
-        <button
-          className="ios-btn mt-4 h-10 w-full rounded-full text-sm font-extrabold text-muted-strong transition active:scale-[0.98]"
-          onClick={onEditProfile}
-          type="button"
-        >
-          {t("editProfile")}
-        </button>
-      )}
-
-      <div className="mt-5 grid grid-cols-3 gap-3">
-        {[
-          ...(followCounts
-            ? [
-                { label: t("tabMine"), value: myTrips.length, onClick: () => selectSubTab("mine") },
-                { label: t("statFollowers"), value: followCounts.followers, onClick: undefined },
-                { label: t("statFollowing"), value: followCounts.following, onClick: undefined },
-              ]
-            : [
-                { label: t("tabMine"), value: myTrips.length, onClick: () => selectSubTab("mine") },
-                { label: t("statSaved"), value: savedCount, onClick: () => selectSubTab("saved") },
-                { label: t("statLiked"), value: likedTrips.length, onClick: () => selectSubTab("liked") },
-              ]),
-        ].map(({ label, onClick, value }) => (
+        <div className="mt-3.5 flex items-center gap-5 px-1">
+          {[
+            ...(followCounts
+              ? [
+                  { label: t("tabMine"), value: myTrips.length, onClick: () => selectSubTab("mine") },
+                  { label: t("statFollowers"), value: followCounts.followers, onClick: undefined },
+                  { label: t("statFollowing"), value: followCounts.following, onClick: undefined },
+                ]
+              : [
+                  { label: t("tabMine"), value: myTrips.length, onClick: () => selectSubTab("mine") },
+                  { label: t("statSaved"), value: savedCount, onClick: () => selectSubTab("saved") },
+                  { label: t("statLiked"), value: likedTrips.length, onClick: () => selectSubTab("liked") },
+                ]),
+          ].map(({ label, onClick, value }) => (
+            <button
+              className="flex items-baseline gap-1.5 py-0.5 transition active:scale-[0.97]"
+              disabled={!onClick}
+              key={label}
+              onClick={onClick}
+              type="button"
+            >
+              <span className="text-base font-extrabold">{value}</span>
+              <span className="text-sm text-muted">{label}</span>
+            </button>
+          ))}
+        </div>
+        {onEditProfile && (
           <button
-            className="ios-row px-2 py-3.5 text-center transition active:scale-[0.97]"
-            disabled={!onClick}
-            key={label}
-            onClick={onClick}
+            className="ios-btn mt-3.5 h-10 w-full rounded-full text-sm font-extrabold text-muted-strong transition active:scale-[0.98]"
+            onClick={onEditProfile}
             type="button"
           >
-            <p className="text-xl font-extrabold">{value}</p>
-            <p className="mt-0.5 text-sm text-muted">{label}</p>
+            {t("editProfile")}
           </button>
-        ))}
+        )}
       </div>
+
+      {/* 내 취향: what the person says they like (see taste-picks.ts). Not set yet, it invites them to pick. */}
+      <button
+        className="ios-row ios-row-duel mt-3 flex w-full items-center gap-3 px-4 py-3.5 text-left transition active:scale-[0.98]"
+        onClick={onOpenTaste}
+        type="button"
+      >
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-primary">
+          <BulbIcon className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          {/* Not set: the invitation is the title and the hint sits under it. Set: a small label over the summary. */}
+          {tastePicks ? (
+            <>
+              <span className="block text-xs font-bold text-muted">{t("tasteMine")}</span>
+              <span className="mt-0.5 block break-keep text-[0.9375rem] font-bold leading-5">{tasteSummary(tastePicks, t)}</span>
+            </>
+          ) : (
+            <>
+              <span className="block text-[0.9375rem] font-bold leading-5">{t("tasteFind")}</span>
+              <span className="mt-0.5 block break-keep text-xs font-bold text-muted">{t("tasteFindHint")}</span>
+            </>
+          )}
+          {tastePicks && (
+            <span className="mt-1.5 flex flex-wrap gap-1">
+              {tasteLabels(tastePicks, t).map((label) => (
+                <span className="rounded-full bg-primary/[0.08] px-2 py-0.5 text-xs font-semibold text-primary-strong" key={label}>
+                  {label}
+                </span>
+              ))}
+            </span>
+          )}
+        </span>
+        <ChevronDownIcon className="h-4 w-4 shrink-0 -rotate-90 text-muted" />
+      </button>
 
       <div className="mt-6">
         <SlidingTabs

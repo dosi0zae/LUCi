@@ -177,3 +177,6 @@ create index if not exists course_duel_votes_pair_idx on public.course_duel_vote
 alter table public.course_duel_votes enable row level security;
 revoke all on public.course_duel_votes from anon, authenticated;
 grant all on public.course_duel_votes to service_role;
+
+-- 내 취향 찾기 picks ({ kinds, moods, pace, time }, see src/features/mobile/taste-picks.ts), or null.
+alter table public.profiles add column if not exists taste jsonb;

@@ -563,6 +563,17 @@ export function HelpIcon({ className }: IconProps) {
   );
 }
 
+// A light bulb: a tip or an idea (내 취향 찾기).
+export function BulbIcon({ className }: IconProps) {
+  return (
+    <svg className={className} {...iconProps}>
+      <path d="M9 18h6" />
+      <path d="M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z" />
+    </svg>
+  );
+}
+
 export function MessageIcon({ className }: IconProps) {
   return (
     <svg className={className} {...iconProps}>

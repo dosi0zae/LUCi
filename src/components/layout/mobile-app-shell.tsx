@@ -116,6 +116,8 @@ import { logChoice } from "@/features/mobile/choice-log";
 import { findSimilarTrips } from "@/features/mobile/similar-courses";
 import { SwapMiniMap } from "@/features/mobile/swap-mini-map";
 import { dayFromPrompt, seoulToday, swapClosedStops, type ClosedSwap } from "@/features/mobile/open-check";
+import { normalizeTastePicks, withTastePreference, type TastePicks } from "@/features/mobile/taste-picks";
+import { TasteSheet } from "@/features/mobile/taste-sheet";
 
 // There's no bottom tab bar: home is the base screen, explore opens from a floating
 // button on it, and profile from the avatar in its top-right corner. Ranking lives inside
@@ -518,6 +520,13 @@ export function MobileAppShell() {
     }
   }
 
+  // "내 취향 찾기" picks (taste-picks.ts) and whether its questions are open.
+  const [tastePicks, setTastePicks] = useState<TastePicks | null>(null);
+  const [isTasteOpen, setIsTasteOpen] = useState(false);
+  const localTasteRef = useRef<TastePicks | null>(null);
+  useEffect(() => {
+    localTasteRef.current = tastePicks;
+  }, [tastePicks]);
   const hasLoadedProfileRef = useRef(false);
   const startedFromLinkRef = useRef(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -536,6 +545,7 @@ export function MobileAppShell() {
           bookmarkedPlaceIds?: string[];
           userComments?: Record<string, TripComment[]>;
           recentlyViewedTripIds?: string[];
+          tastePicks?: unknown;
         };
 
         // One-time hydration from localStorage on mount, not a reactive sync loop.
@@ -555,6 +565,7 @@ export function MobileAppShell() {
         if (Array.isArray(parsed.recentlyViewedTripIds)) {
           setRecentlyViewedTripIds(parsed.recentlyViewedTripIds);
         }
+        setTastePicks(normalizeTastePicks(parsed.tastePicks));
         /* eslint-enable react-hooks/set-state-in-effect */
       }
     } catch {
@@ -598,7 +609,19 @@ export function MobileAppShell() {
     void fetch("/api/me/profile", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
-        if (!cancelled && data?.profile) setOwnProfile(data.profile);
+        if (cancelled || !data?.profile) return;
+        setOwnProfile(data.profile);
+        // 내 취향 follows the account: the account's picks win; an account without any takes this device's.
+        const accountTaste = normalizeTastePicks(data.profile.taste);
+        if (accountTaste) {
+          setTastePicks(accountTaste);
+        } else if (localTasteRef.current) {
+          void fetch("/api/me/profile", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ taste: localTasteRef.current }),
+          }).catch(() => {});
+        }
       })
       .catch(() => {});
     return () => {
@@ -645,12 +668,13 @@ export function MobileAppShell() {
           bookmarkedPlaceIds: [...bookmarkedPlaceIds],
           userComments,
           recentlyViewedTripIds,
+          tastePicks,
         }),
       );
     } catch {
       // Storage may be unavailable (private mode, quota) — persistence is best-effort.
     }
-  }, [isSignedIn, account, publishedTrips, importedTrips, likedIds, savedIds, bookmarkedPlaceIds, userComments, recentlyViewedTripIds]);
+  }, [isSignedIn, account, publishedTrips, importedTrips, likedIds, savedIds, bookmarkedPlaceIds, userComments, recentlyViewedTripIds, tastePicks]);
 
   // The Google button returns an ID token; the server confirms it with Google (and that it was issued
   // for this app) before the account is trusted. Only the public profile is kept, never the token.
@@ -927,9 +951,9 @@ export function MobileAppShell() {
   // derivePreference), fed into every course build so recommendations nudge toward what
   // this person has already shown they like, without needing a backend to store it.
   const preference = useMemo(
-    () => derivePreference([...bookmarkedPlaceIds]),
+    () => withTastePreference(derivePreference([...bookmarkedPlaceIds]), tastePicks),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bookmarkedPlaceIds, diningVersion],
+    [bookmarkedPlaceIds, diningVersion, tastePicks],
   );
 
   useEffect(() => {
@@ -1281,7 +1305,7 @@ export function MobileAppShell() {
       // The tab bar starts from its slot at the top of the page again (not where it was when Explore was left).
       frameRef.current?.style.removeProperty("--tabs-y");
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setTasteSnapshot(buildTasteProfile({ likedTrips, savedTrips, savedPlaces: bookmarkedPlaces }));
+      setTasteSnapshot(buildTasteProfile({ likedTrips, savedTrips, savedPlaces: bookmarkedPlaces, picks: tastePicks }));
     }
     // Deliberately only when the tab changes (see above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1334,8 +1358,8 @@ export function MobileAppShell() {
   // 전체 for the first screen's 탐색 sheet: the same order explore will show (its snapshot is taken from the same
   // likes and saves when the sheet hands over).
   const homeTasteOrder = useMemo(
-    () => orderByTaste(allTrips, buildTasteProfile({ likedTrips, savedTrips, savedPlaces: bookmarkedPlaces })),
-    [allTrips, likedTrips, savedTrips, bookmarkedPlaces],
+    () => orderByTaste(allTrips, buildTasteProfile({ likedTrips, savedTrips, savedPlaces: bookmarkedPlaces, picks: tastePicks })),
+    [allTrips, likedTrips, savedTrips, bookmarkedPlaces, tastePicks],
   );
 
   // Best-effort current position, used as the default anchor whenever a search doesn't
@@ -1414,6 +1438,7 @@ export function MobileAppShell() {
           anchor,
           radiusKm: effectiveRadius,
           bookmarkedPlaceIds: [...bookmarkedPlaceIds],
+          taste: tastePicks,
           // A radius step asks the same sentence again: it is not a new request for the log.
           radiusStep: radiusOverride !== undefined,
         }),
@@ -2367,6 +2392,7 @@ export function MobileAppShell() {
 
   useHistoryLayers([
     { open: isEditingProfile, close: () => setIsEditingProfile(false) },
+    { open: isTasteOpen, close: () => setIsTasteOpen(false) },
     { open: isMenuOpen, close: () => setIsMenuOpen(false) },
     { open: viewingAuthorHandle !== null, close: () => setViewingAuthorHandle(null) },
     { open: openTripId !== null, close: () => setOpenTripId(null) },
@@ -3240,6 +3266,8 @@ export function MobileAppShell() {
                 account={displayAccount}
                 followCounts={ownProfile ? { followers: ownProfile.followers, following: ownProfile.following } : null}
                 onEditProfile={ownProfile ? () => setIsEditingProfile(true) : undefined}
+                onOpenTaste={() => setIsTasteOpen(true)}
+                tastePicks={tastePicks}
                 bookmarkedPlaces={bookmarkedPlaces}
                 googleEnabled={Boolean(GOOGLE_CLIENT_ID)}
                 isSignedIn={isSignedIn}
@@ -3587,6 +3615,10 @@ export function MobileAppShell() {
             onSetVisibility={setTripVisibility}
             onLoadToChain={loadTripToChain}
             onOpenAuthor={(handle) => setViewingAuthorHandle(handle)}
+            onOpenMyProfile={() => {
+              setOpenTripId(null);
+              setActiveTab("profile");
+            }}
             bookmarkedPlaceIds={bookmarkedPlaceIds}
             chainIds={chainIds}
             onAddPlaceComment={addComment}
@@ -3606,6 +3638,25 @@ export function MobileAppShell() {
         {/* First sign-in (or the first since nicknames exist): pick the name others see, or keep the Google one. */}
         {isSignedIn && ownProfile && !ownProfile.nicknameChosen && (
           <NicknameSetupSheet onDone={setOwnProfile} profile={ownProfile} />
+        )}
+
+        {isTasteOpen && (
+          <TasteSheet
+            initial={tastePicks}
+            onClose={() => setIsTasteOpen(false)}
+            onSave={(picks) => {
+              const next = normalizeTastePicks(picks);
+              setTastePicks(next);
+              setIsTasteOpen(false);
+              if (accountLinked) {
+                void fetch("/api/me/profile", {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ taste: next }),
+                }).catch(() => {});
+              }
+            }}
+          />
         )}
 
         {isEditingProfile && ownProfile && (

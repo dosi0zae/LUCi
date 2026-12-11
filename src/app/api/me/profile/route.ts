@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { isDbConfigured, query } from "@/lib/server/db";
 import { AVATAR_MAX_CHARS, NICKNAME_MAX, readOwnProfile } from "@/lib/server/profiles";
 import { readSession } from "@/lib/server/session";
+import { normalizeTastePicks } from "@/features/mobile/taste-picks";
 
 // The signed-in person's own profile. GET: name, picture, handle, follower numbers.
 // PUT { displayName?, avatarImage? }: displayName "" goes back to the Google name (stored as "", not null: null means
 // the person has not been asked for a nickname yet); avatarImage null goes back to the
-// Google photo, a JPEG/PNG/WebP data URL (the app makes 256 px) sets an own picture.
+// Google photo, a JPEG/PNG/WebP data URL (the app makes 256 px) sets an own picture. { taste }: the 내 취향 picks
+// (taste-picks.ts; null clears them).
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +44,10 @@ export async function PUT(request: NextRequest) {
         return NextResponse.json({ error: "invalid_name" }, { status: 400 });
       }
       await query("update profiles set display_name = $2 where id = $1", [userId, name]);
+    }
+    if ("taste" in body) {
+      const taste = normalizeTastePicks(body.taste);
+      await query("update profiles set taste = $2 where id = $1", [userId, taste ? JSON.stringify(taste) : null]);
     }
     if ("avatarImage" in body) {
       const image = body.avatarImage;

@@ -19,6 +19,8 @@ export type OwnProfile = {
   hasOwnPicture: boolean;
   followers: number;
   following: number;
+  // 내 취향 picks kept on the account (taste-picks.ts), or null.
+  taste?: unknown;
 };
 
 const NICKNAME_MAX = 20;
