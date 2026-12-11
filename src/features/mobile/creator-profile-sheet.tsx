@@ -34,6 +34,8 @@ type CreatorProfileSheetProps = {
   canFollow: boolean;
   onFollowChanged?: (handle: string, isFollowing: boolean) => void;
   onClose: () => void;
+  // Closed: slides away (see useExitPresence).
+  leaving?: boolean;
   onOpenTrip: (trip: FeedTrip) => void;
   onToggleLike: (id: string) => void;
   onToggleSave: (id: string) => void;
@@ -45,6 +47,7 @@ export function CreatorProfileSheet({
   canFollow,
   likedIds,
   onClose,
+  leaving = false,
   onFollowChanged,
   onOpenTrip,
   onToggleLike,
@@ -122,7 +125,7 @@ export function CreatorProfileSheet({
       ];
 
   return (
-    <div className="detail-page absolute inset-0 z-40 flex flex-col bg-background">
+    <div className={cn("absolute inset-0 z-40 flex flex-col bg-background", leaving ? "detail-page-out" : "detail-page")}>
       <header className="flex items-center px-4 pb-3 [padding-top:calc(0.75rem+env(safe-area-inset-top))]">
         <button
           aria-label={t("backAria")}

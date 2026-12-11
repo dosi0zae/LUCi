@@ -5,6 +5,7 @@ import { ArrowLeftIcon, ImageIcon } from "@/components/layout/app-icons";
 import { fileToAvatarDataUrl } from "@/features/mobile/cover-image";
 import { useT } from "@/features/mobile/i18n/i18n-context";
 import { ProfileAvatar } from "@/features/mobile/my-badge";
+import { cn } from "@/lib/utils";
 
 // The person's own profile as others see it: a nickname (empty = the Google name) and a picture (own photo or the
 // Google one). Saved to the account through /api/me/profile.
@@ -29,11 +30,14 @@ export function ProfileEditSheet({
   profile,
   googlePicture,
   onClose,
+  leaving = false,
   onSaved,
 }: {
   profile: OwnProfile;
   googlePicture: string | null;
   onClose: () => void;
+  // Closed: slides away (see useExitPresence).
+  leaving?: boolean;
   onSaved: (profile: OwnProfile) => void;
 }) {
   const t = useT();
@@ -81,7 +85,7 @@ export function ProfileEditSheet({
   }
 
   return (
-    <div className="detail-page absolute inset-0 z-50 flex flex-col bg-background">
+    <div className={cn("absolute inset-0 z-50 flex flex-col bg-background", leaving ? "detail-page-out" : "detail-page")}>
       <header className="flex items-center gap-2 px-4 pb-3 [padding-top:calc(0.75rem+env(safe-area-inset-top))]">
         <button
           aria-label={t("backAria")}

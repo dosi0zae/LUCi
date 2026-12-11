@@ -32,6 +32,7 @@ import {
   RouteIcon,
   SearchIcon,
   SettingsIcon,
+  BellIcon,
   TrashIcon,
   UserIcon,
 } from "@/components/layout/app-icons";
@@ -63,6 +64,9 @@ import { PlaceMapScreen } from "@/features/mobile/place-map-screen";
 import { categoryText, isCustomId, loadCustomPlaces, subscribeCustomPlaces } from "@/features/mobile/custom-places";
 import { CategorySheet, type PlaceBadgeKind } from "@/features/mobile/category-sheet";
 import { AvatarFlight } from "@/features/mobile/avatar-flight";
+import { useExitPresence } from "@/features/mobile/use-exit-presence";
+import { NotificationsSheet } from "@/features/mobile/notifications-sheet";
+import { useNotifications } from "@/features/mobile/notifications";
 import { ProfileShareSheet } from "@/features/mobile/profile-share-sheet";
 import { SettingsSheet } from "@/features/mobile/settings-sheet";
 import { SideMenu } from "@/features/mobile/side-menu";
@@ -532,6 +536,11 @@ export function MobileAppShell() {
   const [tastePicks, setTastePicks] = useState<TastePicks | null>(null);
   const [isTasteOpen, setIsTasteOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  // What counted as read when the notifications screen opened (rows newer than this stay tinted while it is open).
+  const [notificationsSeenAtOpen, setNotificationsSeenAtOpen] = useState<string | null>(null);
+  // "새 알림 n개": once per visit, when the app opens with unread notifications (tap to open them).
+  const [notificationToast, setNotificationToast] = useState<number | null>(null);
   const [isSharingProfile, setIsSharingProfile] = useState(false);
   useLayoutEffect(() => {
     const box = mainScrollRef.current;
@@ -619,6 +628,30 @@ export function MobileAppShell() {
 
   // Everyone's public courses and the real like / save / comment numbers (read again on each visit to explore).
   const community = useCommunity({ linked: accountLinked, refreshKey: activeTab === "explore" });
+  const notifications = useNotifications(accountLinked);
+  const hasUnreadNotifications = notifications.unread > 0;
+  useEffect(() => {
+    if (!notifications.loaded || notifications.unread === 0) return;
+    try {
+      if (window.sessionStorage.getItem("tripchain:notifToast")) return;
+      window.sessionStorage.setItem("tripchain:notifToast", "1");
+    } catch {
+      return;
+    }
+    const show = window.setTimeout(() => setNotificationToast(notifications.unread), 600);
+    const hide = window.setTimeout(() => setNotificationToast(null), 4600);
+    return () => {
+      window.clearTimeout(show);
+      window.clearTimeout(hide);
+    };
+  }, [notifications.loaded, notifications.unread]);
+
+  function openNotifications() {
+    setNotificationToast(null);
+    setNotificationsSeenAtOpen(notifications.seenAt);
+    setIsNotificationsOpen(true);
+    notifications.markSeen();
+  }
   useEffect(() => {
     if (!accountLinked) {
       return;
@@ -2420,10 +2453,18 @@ export function MobileAppShell() {
     return () => window.clearTimeout(timer);
   }, [activeTab, openTripId, isMapOpen, exploreSort, exploreQuery, hasResult, submittedPrompt, chainIds, pinnedKey, recommendReason, courseTitle, isAiCourse, usedAI, courseNotices, radiusKm, courseAnchor, courseAreaFilter]);
 
+  // Full screens stay a moment after closing so they slide away, also when the phone's back closes them.
+  const settingsPresence = useExitPresence(isSettingsOpen ? true : null);
+  const notificationsPresence = useExitPresence(isNotificationsOpen ? true : null);
+  const tastePresence = useExitPresence(isTasteOpen ? true : null);
+  const editPresence = useExitPresence(isEditingProfile ? true : null);
+  const authorPresence = useExitPresence(viewingAuthorHandle);
+
   useHistoryLayers([
     { open: isEditingProfile, close: () => setIsEditingProfile(false) },
     { open: isTasteOpen, close: () => setIsTasteOpen(false) },
     { open: isSettingsOpen, close: () => setIsSettingsOpen(false) },
+    { open: isNotificationsOpen, close: () => setIsNotificationsOpen(false) },
     { open: isSharingProfile, close: () => setIsSharingProfile(false) },
     { open: isMenuOpen, close: () => setIsMenuOpen(false) },
     { open: viewingAuthorHandle !== null, close: () => setViewingAuthorHandle(null) },
@@ -3347,6 +3388,21 @@ export function MobileAppShell() {
           </button>
         )}
         {activeTab === "home" && !hasResult && !isGenerating && (
+          <button
+            aria-label={t("notifOpenAria")}
+            // Across from the menu, the same bare blue icon.
+            className={cn(
+              "absolute right-4 z-20 grid h-11 w-11 place-items-center text-primary [--rise:200ms] [top:calc(0.75rem+env(safe-area-inset-top))]",
+              !heroReturning && "hero-rise",
+            )}
+            onClick={openNotifications}
+            type="button"
+          >
+            <BellIcon className="h-[1.375rem] w-[1.375rem]" />
+            {hasUnreadNotifications && <span aria-hidden="true" className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary ring-2 ring-background" />}
+          </button>
+        )}
+        {activeTab === "home" && !hasResult && !isGenerating && (
           <HomeTrendSheet
             enterDelayMs={trendUnfolding ? null : heroReturning ? 120 : heroBaseDelay + 750}
             unfoldOnMount={trendUnfolding}
@@ -3510,7 +3566,18 @@ export function MobileAppShell() {
                 </div>
               </div>
             )}
-            {/* 설정 sits top right on the profile (the gear), across from Back. */}
+            {/* 설정 sits top right on the profile (the gear), across from Back; 알림 (the bell) just left of it. */}
+            {activeTab === "profile" && (
+              <button
+                aria-label={t("notifOpenAria")}
+                className="absolute right-[4.25rem] [top:calc(0.75rem+env(safe-area-inset-top))] z-20 ios-glass grid h-11 w-11 place-items-center rounded-full text-muted-strong"
+                onClick={openNotifications}
+                type="button"
+              >
+                <BellIcon className="h-[1.375rem] w-[1.375rem]" />
+                {hasUnreadNotifications && <span aria-hidden="true" className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary ring-2 ring-background" />}
+              </button>
+            )}
             {activeTab === "profile" && (
               <button
                 aria-label={t("tabSettings")}
@@ -3711,8 +3778,45 @@ export function MobileAppShell() {
           <AvatarFlight frame={frameRef.current} from={avatarFlight} onDone={() => setAvatarFlight(null)} picture={avatarFlight.picture} target={avatarFlight.target} />
         )}
 
-        {isSettingsOpen && (
+        {notificationToast !== null && !isNotificationsOpen && (
+          <div className="pointer-events-none absolute inset-x-0 z-[45] flex justify-center px-5 [top:calc(4.25rem+env(safe-area-inset-top))]">
+            <button
+              className="share-toast toast-glass pointer-events-auto flex items-center gap-2 rounded-full py-2 pl-2.5 pr-4 text-sm font-semibold text-foreground"
+              onClick={openNotifications}
+              type="button"
+            >
+              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary text-white">
+                <BellIcon className="h-3 w-3" />
+              </span>
+              {t("notifNewToast", { n: notificationToast })}
+            </button>
+          </div>
+        )}
+
+        {notificationsPresence.shown && (
+          <NotificationsSheet
+            items={notifications.items}
+            leaving={notificationsPresence.leaving}
+            loaded={notifications.loaded}
+            onClose={() => setIsNotificationsOpen(false)}
+            onOpenCourse={(courseId) => {
+              const trip = allTrips.find((item) => item.id === courseId);
+              if (!trip) return;
+              setIsNotificationsOpen(false);
+              viewTrip(trip);
+            }}
+            onOpenPerson={(handle) => {
+              setIsNotificationsOpen(false);
+              setViewingAuthorHandle(handle);
+            }}
+            seenAt={notificationsSeenAtOpen}
+            signedIn={accountLinked}
+          />
+        )}
+
+        {settingsPresence.shown && (
           <SettingsSheet
+            leaving={settingsPresence.leaving}
             account={isSignedIn ? { name: displayAccount?.name ?? account?.name ?? "", email: account?.email ?? "", picture: displayAccount?.picture ?? account?.picture ?? "" } : null}
             canDeleteAccount={accountLinked}
             onClose={() => setIsSettingsOpen(false)}
@@ -3734,8 +3838,9 @@ export function MobileAppShell() {
           />
         )}
 
-        {isTasteOpen && (
+        {tastePresence.shown && (
           <TasteSheet
+            exiting={tastePresence.leaving}
             initial={tastePicks}
             onClose={() => setIsTasteOpen(false)}
             onSave={(picks) => {
@@ -3753,8 +3858,9 @@ export function MobileAppShell() {
           />
         )}
 
-        {isEditingProfile && ownProfile && (
+        {editPresence.shown && ownProfile && (
           <ProfileEditSheet
+            leaving={editPresence.leaving}
             googlePicture={account?.picture || null}
             onClose={() => setIsEditingProfile(false)}
             onSaved={(profile) => {
@@ -3765,14 +3871,15 @@ export function MobileAppShell() {
           />
         )}
 
-        {viewingAuthorHandle && (
+        {authorPresence.shown && (
           <CreatorProfileSheet
-            authorHandle={viewingAuthorHandle}
+            authorHandle={authorPresence.shown}
+            leaving={authorPresence.leaving}
             canFollow={community.enabled && accountLinked}
             onFollowChanged={community.setFollowing}
             authorName={
-              allTrips.find((trip) => trip.authorHandle === viewingAuthorHandle)?.authorName ??
-              viewingAuthorHandle
+              allTrips.find((trip) => trip.authorHandle === authorPresence.shown)?.authorName ??
+              authorPresence.shown
             }
             likedIds={likedIds}
             onClose={() => setViewingAuthorHandle(null)}
@@ -3783,7 +3890,7 @@ export function MobileAppShell() {
             onToggleLike={toggleLike}
             onToggleSave={toggleSave}
             savedIds={savedIds}
-            trips={allTrips.filter((trip) => trip.authorHandle === viewingAuthorHandle)}
+            trips={allTrips.filter((trip) => trip.authorHandle === authorPresence.shown)}
           />
         )}
       </section>

@@ -102,10 +102,13 @@ const FLY_MS = 240;
 // "나의 취향 찾기": this-or-that questions on a card. Drag the card left or right (or tap a side) to pick; 둘 다 좋아요
 // and 건너뛰기 go on without a lean. The back arrow steps back a question. After the last one the picks are handed back.
 export function TasteSheet({
+  exiting = false,
   initial,
   onClose,
   onSave,
 }: {
+  // Closed from outside (the phone's back): slides away (see useExitPresence).
+  exiting?: boolean;
   initial: TastePicks | null;
   onClose: () => void;
   onSave: (picks: TastePicks | null) => void;
@@ -268,7 +271,7 @@ export function TasteSheet({
   };
 
   return (
-    <div className={cn("absolute inset-0 z-50 flex flex-col bg-background", isClosing ? "detail-page-out" : "detail-page")}>
+    <div className={cn("absolute inset-0 z-50 flex flex-col bg-background", isClosing || exiting ? "detail-page-out" : "detail-page")}>
       <header className="flex items-center gap-3.5 px-4 pb-3 [padding-top:calc(0.75rem+env(safe-area-inset-top))]">
         {/* Leaves the questions altogether (nothing is saved); stepping back is the 이전 질문 button below. */}
         <button

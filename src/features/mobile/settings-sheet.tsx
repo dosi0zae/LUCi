@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react";
 import {
   ArrowLeftIcon,
+  BellIcon,
+  CheckIcon,
   ChevronDownIcon,
   GlobeIcon,
   HelpIcon,
@@ -22,6 +24,13 @@ import type { TripVisibility } from "@/features/mobile/mobile-data";
 import { transitionScreen } from "@/features/mobile/screen-transition";
 import { APP_VERSION, readDefaultVisibility, writeDefaultVisibility } from "@/features/mobile/settings-prefs";
 import { LANGUAGE_ROW_LABEL, MenuConfirmDialog, THEME_MODES, openFeedbackForm } from "@/features/mobile/side-menu";
+import {
+  NOTIFICATION_CATEGORIES,
+  readNotificationPrefs,
+  writeNotificationPrefs,
+  type NotificationPrefs,
+} from "@/features/mobile/notifications";
+import { CategoryIcon } from "@/features/mobile/notifications-sheet";
 import { useTheme } from "@/features/mobile/theme";
 import { VISIBILITY_LABEL_KEYS } from "@/features/mobile/visibility-menu";
 import { cn } from "@/lib/utils";
@@ -90,6 +99,7 @@ function Row({
 export function SettingsSheet({
   account,
   canDeleteAccount,
+  leaving = false,
   onClose,
   onDeleteAccount,
   onSignOut,
@@ -99,6 +109,8 @@ export function SettingsSheet({
   account: { name: string; email: string; picture: string } | null;
   // Only when the account is on the server (there is something to delete).
   canDeleteAccount: boolean;
+  // Closed from outside (the phone's back): slides away (see useExitPresence).
+  leaving?: boolean;
   onClose: () => void;
   // Deletes the account on the server; false when that failed.
   onDeleteAccount: () => Promise<boolean>;
@@ -114,6 +126,7 @@ export function SettingsSheet({
   const [deleteError, setDeleteError] = useState(false);
   const [defaultVisibility, setDefaultVisibility] = useState<TripVisibility>(() => readDefaultVisibility());
   const [isClosing, setIsClosing] = useState(false);
+  const [notifyPrefs, setNotifyPrefs] = useState<NotificationPrefs>(() => readNotificationPrefs());
   const chip = (selected: boolean) =>
     cn("flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-extrabold transition active:scale-95", selected ? "bg-primary text-white" : "ios-btn");
 
@@ -135,7 +148,7 @@ export function SettingsSheet({
   }
 
   return (
-    <div className={cn("absolute inset-0 z-50 flex flex-col bg-background", isClosing ? "detail-page-out" : "detail-page")}>
+    <div className={cn("absolute inset-0 z-50 flex flex-col bg-background", isClosing || leaving ? "detail-page-out" : "detail-page")}>
       <header className="flex items-center gap-3.5 px-4 pb-3 [padding-top:calc(0.75rem+env(safe-area-inset-top))]">
         <button
           aria-label={t("backAria")}
@@ -190,6 +203,29 @@ export function SettingsSheet({
             ))}
           </Row>
         </Group>
+
+        {account && (
+          <Group title={t("settingsNotifications")}>
+            <Row hint={t("settingsNotifHint")} icon={<BellIcon className="h-5 w-5" />} label={t("settingsNotifications")}>
+              {NOTIFICATION_CATEGORIES.map((category) => (
+                <button
+                  aria-pressed={notifyPrefs[category]}
+                  className={chip(notifyPrefs[category])}
+                  key={category}
+                  onClick={() => {
+                    const next = { ...notifyPrefs, [category]: !notifyPrefs[category] };
+                    setNotifyPrefs(next);
+                    writeNotificationPrefs(next);
+                  }}
+                  type="button"
+                >
+                  <CategoryIcon category={category} className="h-4 w-4" />
+                  {t(category === "follow" ? "notifTabFollow" : category === "reaction" ? "notifTabReaction" : "notifTabComment")}
+                </button>
+              ))}
+            </Row>
+          </Group>
+        )}
 
         <Group title={t("settingsDisplay")}>
           <Row icon={<LanguageIcon className="h-[1.375rem] w-[1.375rem]" />} label={LANGUAGE_ROW_LABEL[locale] ?? "Language"}>

@@ -180,3 +180,7 @@ grant all on public.course_duel_votes to service_role;
 
 -- 내 취향 찾기 picks ({ kinds, moods, pace, time }, see src/features/mobile/taste-picks.ts), or null.
 alter table public.profiles add column if not exists taste jsonb;
+
+-- Notifications (Mobile Phase DL). They are not stored: /api/me/notifications reads them from follows, likes, saves and
+-- comments. This is when the person last opened the notifications screen (anything newer is unread).
+alter table public.profiles add column if not exists notifications_seen_at timestamptz;

@@ -37,6 +37,8 @@ const SETTLE_MS = 440;
 // The strip at the very bottom with the terms / privacy links: the sheet rests above it while low.
 const LEGAL_STRIP_PX = 34;
 // Tucked: the handle and the title with room under it (it looked cramped against the terms strip at 84).
+// The peek state's height above the terms strip: handle, title and the row's photos with a little room under them.
+const PEEK_CONTENT_PX = 234;
 const TUCKED_PX = 102 + LEGAL_STRIP_PX;
 const HALF_RATIO = 0.4;
 // How long after the sheet starts opening the explore tab takes over (the sheet and the photos have arrived).
@@ -81,7 +83,8 @@ function tabBox(shape: TabsShape, value: string): { box: Box; shown: number } {
 }
 
 function peekPx() {
-  return Math.min(300, Math.max(76, window.innerHeight - 450)) + LEGAL_STRIP_PX;
+  // Just the header and the row of photos (nothing under them): the same height on every screen. Mirrors --trend-peek.
+  return PEEK_CONTENT_PX + LEGAL_STRIP_PX;
 }
 
 function lerp(a: number, b: number, p: number) {
@@ -140,7 +143,7 @@ export function HomeTrendSheet({
   const [entranceDelay] = useState(enterDelayMs);
 
   // Exactly the explore tab's order for the same sort (its comparators), so the list here and the real tab show the
-  // same cards in the same places. The row leaves the person's own courses out.
+  // same cards in the same places (the row too).
   const exploreOrder = useMemo(() => {
     if (activeSort === "all") {
       return tasteOrder;
@@ -156,13 +159,15 @@ export function HomeTrendSheet({
     }
     return [...trips].sort((a, b) => b.likes + b.saved + b.comments - (a.likes + a.saved + a.comments));
   }, [trips, tasteOrder, followingHandles, activeSort]);
-  // 전체 has no tab in the row: back to the live ranking once the sheet is down there again.
+  // The row shows the live ranking only (no 실시간 / 주간 tabs, so the photos have the room): whatever explore ended on,
+  // back to live once the sheet is down there again.
   useEffect(() => {
-    if (activeSort === "all" && (mode === "peek" || mode === "tucked")) {
+    if (activeSort !== "live" && (mode === "peek" || mode === "tucked")) {
       onSortChange("live");
     }
   }, [activeSort, mode, onSortChange]);
-  const ordered = useMemo(() => exploreOrder.filter((trip) => !trip.isMine), [exploreOrder]);
+  // The row is the same ranking as the list (your own courses included), so 1, 2, 3 match when the sheet opens.
+  const ordered = exploreOrder;
 
   const sheetRef = useRef<HTMLElement>(null);
   const rowFaceRef = useRef<HTMLDivElement>(null);
@@ -262,7 +267,7 @@ export function HomeTrendSheet({
       if (items.length >= MORPH_COUNT) break;
       const id = card.dataset.rowTrip ?? "";
       const img = card.querySelector("img");
-      const target = listFaceRef.current?.querySelector<HTMLElement>(`[data-trip-id="${CSS.escape(id)}"] img`);
+      const target = listFaceRef.current?.querySelector<HTMLElement>(`[data-trip-id="${CSS.escape(id)}"] [data-trip-cover] img`);
       if (!img || !target || !img.currentSrc) continue;
       const from = img.getBoundingClientRect();
       if (from.right < frameBox.left + 4 || from.left > frameBox.right - 4) continue; // scrolled out of the row
@@ -590,7 +595,11 @@ export function HomeTrendSheet({
       // A tap on the handle opens it a step: tucked -> peek, peek -> all the way open; open, back down to peek.
       // settleTo, not onModeChange: opening has to hand over to the explore screen the way a drag does (else it is a list with
       // a dead Back button).
-      settleTo(mode === "tucked" ? "peek" : mode === "peek" ? "open" : "peek");
+      if (mode === "peek") {
+        openFromPeek();
+      } else {
+        settleTo("peek");
+      }
       return;
     }
     // Where a flick would carry the sheet, then the nearest resting state to that. Pushed up from the cards (like
@@ -664,6 +673,18 @@ export function HomeTrendSheet({
     onPointerMove: onHandleMove,
     onPointerUp: onHandleUp,
   };
+  // Opening from peek without a drag (a wheel turn, a tap on the handle): the photos are measured, drawn, then fly to the list
+  // the way they do when the sheet is pulled up.
+  function openFromPeek() {
+    const items = geometryRef.current.length === 0 ? measureMorph() : [];
+    if (items.length > 0) {
+      wheelOpenRef.current = true;
+      setMorphItems(items);
+    } else {
+      settleTo("open");
+    }
+  }
+
   const wheelLockRef = useRef(0);
   function onContentWheel(event: ReactWheelEvent<HTMLElement>) {
     if (Math.abs(event.deltaY) < 8 || performance.now() < wheelLockRef.current) return;
@@ -672,13 +693,7 @@ export function HomeTrendSheet({
       settleTo(event.deltaY > 0 ? "open" : "peek");
     } else if (mode === "peek" && event.deltaY > 0) {
       wheelLockRef.current = performance.now() + 900;
-      const items = geometryRef.current.length === 0 ? measureMorph() : [];
-      if (items.length > 0) {
-        wheelOpenRef.current = true;
-        setMorphItems(items);
-      } else {
-        settleTo("open");
-      }
+      openFromPeek();
     }
   }
 
@@ -704,17 +719,6 @@ export function HomeTrendSheet({
     ...(showFollowing ? [{ value: "following" as const, label: t("exploreSortFollowing") }] : []),
   ];
   const emptyLabel = activeSort === "following" ? t("followingFeedEmpty") : t("exploreEmpty");
-  // The explore tab's own segmented control (same look and gliding highlight), in its small size. (전체 is not in the
-  // row: while it is chosen in the list the row's highlight stays on 실시간, where the sheet goes back to.)
-  const sortTabs = (
-    <SlidingTabs
-      fullWidth
-      onChange={chooseSort}
-      options={sorts.map((entry) => ({ value: entry.value, label: entry.label }))}
-      size="sm"
-      value={activeSort === "all" ? "live" : activeSort}
-    />
-  );
   const listTabs = <SlidingTabs fullWidth onChange={chooseSort} options={listSorts} value={activeSort} />;
 
   return (
@@ -767,9 +771,6 @@ export function HomeTrendSheet({
             onWheel={onContentWheel}
             {...rowContentHandlers}
           >
-            <div className="mt-4" data-trend-tabs>
-              {sortTabs}
-            </div>
             <div className="mt-4 shrink-0">
               {ordered.length === 0 ? (
                 <p className="ios-row p-5 text-center text-sm text-muted">{emptyLabel}</p>
@@ -812,10 +813,8 @@ export function HomeTrendSheet({
                             </span>
                           )}
                         </span>
-                        <span className="mt-2 line-clamp-2 block min-h-[2.6rem] break-keep text-[0.9375rem] font-extrabold leading-snug">{localized.title}</span>
-                        <span className="mt-1 block truncate text-xs font-semibold text-muted">
-                          {t("homeBrowseCounts", { likes: trip.likes.toLocaleString(), saved: trip.saved.toLocaleString() })}
-                        </span>
+                        {/* Photos only: the name and numbers are in the list once it opens. */}
+                        <span className="sr-only">{localized.title}</span>
                       </button>
                     );
                   })}

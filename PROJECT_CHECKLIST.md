@@ -2166,3 +2166,19 @@ Status: Done
 - [x] Scroll: the main screens remember their place. Going forward to explore or the profile starts at the top; coming back to the first screen or course returns to where it was; a new course starts at its top; a course opened in place (비슷한 코스) starts at its top; switching profile sub-tabs while scrolled past the tab bar brings the bar back under the header. Overlays (course, place, settings, taste, share) keep the screen under them as it was.
 - [x] Trend sheet handle: a tap opens it a step (tucked → peek → explore; open → peek) through the same path as a drag, so it hands over to the real explore screen (before, a tap stopped on a look-alike list that would not scroll and whose Back did nothing). Tucked height 84 → 102 px for room under the title.
 - [x] Other people’s courses show the author’s picture (their upload or Google photo, now sent with the feed) where “my course” sits, on cards and the course screen; on the course screen it opens their profile, the picture flying to it. Not on their own profile’s list (every card there is theirs).
+
+### Mobile Phase DL: 알림, screens slide away on close (2026-12-11)
+
+Status: Done
+
+- [x] Full screens (someone's profile, profile edit, settings, 나의 취향) slide away on close, also when the phone's back closes them (`use-exit-presence.ts`; `.detail-page-out` no longer takes taps). Not yet for the course screen on the phone's back (its own Back and edge swipe already animate).
+- [x] 알림: a bell at the top right of the first screen (across from the menu) and on the profile (left of the gear), with a red dot for unread. The screen has 전체 / 팔로우 / 반응 / 댓글 (the sliding segmented control) and 오늘 / 이번 주 / 이전. Likes or saves of one course on one day, and a day's new followers, merge into one row ("A님 외 n명"). A row opens the person (follow) or the course. Rows new since the last visit are tinted while the screen is open.
+- [x] Not stored: `/api/me/notifications` reads the last 60 days from follows, course_likes, course_saves and comments (comments on your courses, replies to your comments; not your own actions). `profiles.notifications_seen_at` (applied) marks what was read; opening the screen sets it (POST).
+- [x] No popup on sign-in: when the app opens with unread notifications, a tappable "새 알림 n개" pill shows once per visit (sessionStorage). Refreshed every 2 minutes and when the app comes back to the front.
+- [x] 설정 > 알림: 팔로우 / 반응 / 댓글 chips (device setting `tripchain:notifyPrefs`); turned-off kinds leave the list and the dot.
+- [ ] Later: phone push notifications (ask at a meaningful moment, e.g. after the first publish; iPhone needs the app added to the home screen), "someone you follow posted a course", jump to the exact comment.
+- [x] First screen's 탐색 sheet: the 실시간 / 주간 tabs are gone (the row is the live ranking; it goes back to live when the sheet comes down). Peek is at least tall enough for the row's photos to show whole (`--trend-peek` min 76 → 236 px, and `peekPx()`); the row now includes your own courses, so its 1-2-3 match the list's.
+- [x] Opening the sheet, the photos flew to the author's round picture on each card (added this phase) instead of the course photo: the card's photo is now marked `data-trip-cover` and both the morph and the course-open zoom look for it.
+- [x] 탐색 sheet row: photos only (title and counts gone); peek is a fixed 234 px + strip, ending just under the photos. A tap on the handle at peek now plays the photo morph (measured, drawn, then flown, like a wheel turn).
+- [x] 알림 polish: the unread dot is theme blue; 모두 읽음 (text button) clears the tint, as does tapping a row; the tabs and the 설정 chips use category icons (person-plus, heart, speech bubble) instead of ticks.
+- [x] Coming back to the first screen, the search box flashed: the tab slid in with a fade, and under a see-through parent its frosted glass (backdrop-filter) had nothing to blur. The first screen now slides in without the fade.

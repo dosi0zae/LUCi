@@ -87,13 +87,13 @@ export function TripFeedList({
               className="block w-full text-left"
               onClick={(event) => {
                 const card = event.currentTarget.closest("article");
-                onOpenTrip(trip, card?.getBoundingClientRect(), card?.querySelector("img")?.getBoundingClientRect());
+                onOpenTrip(trip, card?.getBoundingClientRect(), card?.querySelector("[data-trip-cover] img")?.getBoundingClientRect());
               }}
               type="button"
             >
               <div className="flex items-start gap-3">
                 {coverPlace && (
-                  <span className="relative shrink-0">
+                  <span className="relative shrink-0" data-trip-cover>
                     {trip.coverImage ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img alt="" className="block h-24 w-24 shrink-0 rounded-2xl bg-surface-muted object-cover" src={trip.coverImage} />
