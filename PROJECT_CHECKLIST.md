@@ -2183,3 +2183,4 @@ Status: Done
 - [x] 알림 polish: the unread dot is theme blue; 모두 읽음 (text button) clears the tint, as does tapping a row; the tabs and the 설정 chips use category icons (person-plus, heart, speech bubble) instead of ticks.
 - [x] Coming back to the first screen, the search box flashed: the tab slid in with a fade, and under a see-through parent its frosted glass (backdrop-filter) had nothing to blur. The first screen now slides in without the fade.
 - [x] Sheet → explore: with no tabs in the photo row, the 실시간 / 전체 / 주간 bar used to appear only at the end. It now grows out of the gap under the title (a 72 % wide copy, fading in) and travels to explore's place with the photos. Not yet checked by eye.
+- [x] The "새 알림 n개" pill sits in the top bar, between the menu and the bell (no longer over the logo).

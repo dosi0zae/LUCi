@@ -3779,7 +3779,8 @@ export function MobileAppShell() {
         )}
 
         {notificationToast !== null && !isNotificationsOpen && (
-          <div className="pointer-events-none absolute inset-x-0 z-[45] flex justify-center px-5 [top:calc(4.25rem+env(safe-area-inset-top))]">
+                    <div className="pointer-events-none absolute inset-x-0 z-[45] flex h-11 items-center justify-center px-[4.25rem] [top:calc(0.75rem+env(safe-area-inset-top))]">
+            {/* In the top bar, between the menu and the bell (centred on their row; clear of both). */}
             <button
               className="share-toast toast-glass pointer-events-auto flex items-center gap-2 rounded-full py-2 pl-2.5 pr-4 text-sm font-semibold text-foreground"
               onClick={openNotifications}
