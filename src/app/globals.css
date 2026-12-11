@@ -1660,6 +1660,11 @@ button.ios-card:not(:disabled):active {
   transition: none;
 }
 
+/* The tabs that grow out of the photo row fade in; when the sheet settles the fade eases along with the move. */
+.trend-morph--settling [data-morph-tabs] {
+  transition: opacity 300ms ease;
+}
+
 /* The travelling tabs change shape on the way: the track and the highlight resize, the labels move and swap text. */
 .trend-morph--settling [data-morph-track],
 .trend-morph--settling [data-morph-pill],

@@ -60,7 +60,9 @@ type TitleGeometry = { from: { left: number; top: number; size: number }; to: { 
 type TabsShape = { track: Box; buttons: Record<string, Box>; font: number; long: boolean };
 // Two shapes: the row's small tabs and the list's tabs, which are explore's own (same options, size and place from half
 // on). The travelling tabs change shape between them (sizes, positions, short to long labels, 전체 growing in).
-type TabsGeometry = { row: TabsShape; list: TabsShape };
+// `grow`: the row has no tabs of its own (photos only), so the bar grows out of the gap under the title as the sheet rises
+// (narrower and faded at first) instead of popping in at the end.
+type TabsGeometry = { row: TabsShape; list: TabsShape; grow: boolean };
 const TAB_VALUES = ["live", "all", "weekly", "following"] as const;
 // The travelling labels are drawn at explore's size and scaled down for the small tabs.
 const TAB_BASE_FONT = 15;
@@ -314,9 +316,22 @@ export function HomeTrendSheet({
       }
       return { track: rel(list.getBoundingClientRect()), buttons, font: parseFloat(getComputedStyle(list).fontSize), long };
     };
-    const rowShape = readShape(rowFaceRef.current?.querySelector("[data-trend-tabs]"), false);
+    const measuredRow = readShape(rowFaceRef.current?.querySelector("[data-trend-tabs]"), false);
     const listShape = readShape(listFaceRef.current?.querySelector("[data-trend-tabs]"), true);
-    tabsGeometryRef.current = rowShape && listShape && items.length > 0 ? { row: rowShape, list: listShape } : null;
+    // No tabs in the row: start from a narrower copy of the list's bar, just under the row's title (where the photos begin).
+    const rowTitleBox = rowFaceRef.current?.querySelector<HTMLElement>("[data-trend-title]")?.getBoundingClientRect();
+    const grownFrom = (shape: TabsShape): TabsShape => {
+      const top = (rowTitleBox ? rowTitleBox.bottom - sheetBox.top : shape.track.top) + 8;
+      const center = shape.track.left + shape.track.width / 2;
+      const k = 0.72;
+      const move = (box: Box): Box => ({ left: center + (box.left - center) * k, top: top + (box.top - shape.track.top), width: box.width * k, height: box.height });
+      const buttons: Record<string, Box> = {};
+      for (const [value, box] of Object.entries(shape.buttons)) buttons[value] = move(box);
+      return { track: move(shape.track), buttons, font: shape.font * 0.85, long: shape.long };
+    };
+    const rowShape = measuredRow ?? (listShape ? grownFrom(listShape) : null);
+    tabsGeometryRef.current =
+      rowShape && listShape && items.length > 0 ? { row: rowShape, list: listShape, grow: measuredRow === null } : null;
     return items;
   }
 
@@ -392,6 +407,8 @@ export function HomeTrendSheet({
         if (longText) longText.style.opacity = String(Math.max(0, long * 2 - 1));
       }
       tabsEl.style.visibility = "visible";
+      // Growing out of the row: it fades in over the first part of the way.
+      tabsEl.style.opacity = tabs.grow ? String(Math.min(1, p * 1.8)) : "";
     }
     // The screen behind frosts over as the sheet rises (fully by half).
     if (backdropRef.current) {
