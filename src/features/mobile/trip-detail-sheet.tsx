@@ -19,7 +19,7 @@ import {
 import { BrandTile, type BrandTileName } from "@/features/mobile/brand-icons";
 import { categoryText } from "@/features/mobile/custom-places";
 import { ConstellationCard } from "@/features/mobile/constellation-card";
-import { MyBadge, SampleBadge } from "@/features/mobile/my-badge";
+import { MyBadge, ProfileAvatar, SampleBadge, hasAuthorAvatar } from "@/features/mobile/my-badge";
 import { buildCoursePreviewImageUrl, buildCourseShareUrl, requestShortShareUrl, shareOrigin } from "@/features/mobile/course-share";
 import { placeSubtitle } from "@/features/mobile/dining-tags";
 import { shareToKakaoTalk } from "@/features/mobile/kakao-share";
@@ -80,9 +80,11 @@ type TripDetailSheetProps = {
   // Your own course: change who can see it (from the ⋯ menu).
   onSetVisibility: (id: string, visibility: FeedTrip["visibility"]) => void;
   onLoadToChain: (trip: FeedTrip) => void;
-  onOpenAuthor: (handle: string) => void;
+  // `from`: the picture that was tapped, so it can fly to their profile.
+  onOpenAuthor: (handle: string, from?: HTMLElement) => void;
   // Your own picture in the top-right corner of your course: to your profile.
-  onOpenMyProfile?: () => void;
+  // Gets the picture that was tapped, so it can fly to the profile.
+  onOpenMyProfile?: (from: HTMLElement) => void;
   onSetCover: (tripId: string, placeId: string) => void;
   // Tapping a spot opens its place sheet, which can bookmark it or add it to the user's course.
   bookmarkedPlaceIds: Set<string>;
@@ -195,6 +197,11 @@ export function TripDetailSheet({
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
   const commentsRef = useRef<HTMLDivElement>(null);
+  // Another course opened in place (비슷한 코스) starts at its top.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [trip.id]);
   const [commentDraft, setCommentDraft] = useState("");
   // The stop whose photo is open full-size.
   const [photoPlaceId, setPhotoPlaceId] = useState<string | null>(null);
@@ -721,10 +728,20 @@ export function TripDetailSheet({
         <button
           aria-label={t("navProfile")}
           className="absolute right-4 [top:calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-10 items-center transition active:scale-95"
-          onClick={onOpenMyProfile}
+          onClick={(event) => onOpenMyProfile((event.currentTarget.firstElementChild as HTMLElement | null) ?? event.currentTarget)}
           type="button"
         >
           <MyBadge />
+        </button>
+      ) : hasAuthorAvatar(trip) ? (
+        // Someone else's course: their picture, which opens their profile (as their name does).
+        <button
+          aria-label={trip.authorName}
+          className="absolute right-4 [top:calc(0.75rem+env(safe-area-inset-top))] z-20 flex h-10 items-center transition active:scale-95"
+          onClick={(event) => onOpenAuthor(trip.authorHandle, (event.currentTarget.firstElementChild as HTMLElement | null) ?? undefined)}
+          type="button"
+        >
+          <ProfileAvatar picture={trip.authorPicture ?? null} />
         </button>
       ) : (
         (trip.isMine || trip.isSample) && (
@@ -735,6 +752,7 @@ export function TripDetailSheet({
       )}
 
       <div
+        ref={scrollRef}
         className="app-scroll-area min-w-0 flex-1 overflow-y-auto px-5 [padding-bottom:calc(6.5rem+env(safe-area-inset-bottom))] [padding-top:calc(4rem+env(safe-area-inset-top))]"
         onScroll={(event) => {
           const scrolled = event.currentTarget.scrollTop > 8;

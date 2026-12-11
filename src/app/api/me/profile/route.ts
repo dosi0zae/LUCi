@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isDbConfigured, query } from "@/lib/server/db";
 import { AVATAR_MAX_CHARS, NICKNAME_MAX, readOwnProfile } from "@/lib/server/profiles";
-import { readSession } from "@/lib/server/session";
+import { clearSessionCookie, readSession } from "@/lib/server/session";
 import { normalizeTastePicks } from "@/features/mobile/taste-picks";
 
 // The signed-in person's own profile. GET: name, picture, handle, follower numbers.
@@ -67,4 +67,22 @@ export async function PUT(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "unavailable" }, { status: 503 });
   }
+}
+
+
+// DELETE: 회원 탈퇴. The profile row goes, and with it (on delete cascade) every course, like, save, bookmark, review,
+// comment, follow and vote of theirs; the session ends. What is on the device stays there, as with signing out.
+export async function DELETE(request: NextRequest) {
+  const userId = isDbConfigured() ? readSession(request) : null;
+  if (!userId) {
+    return NextResponse.json({ error: "not_signed_in" }, { status: 401 });
+  }
+  try {
+    await query("delete from public.profiles where id = $1", [userId]);
+  } catch {
+    return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  }
+  const response = NextResponse.json({ ok: true });
+  clearSessionCookie(response);
+  return response;
 }

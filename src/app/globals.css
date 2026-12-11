@@ -1488,7 +1488,7 @@ button.ios-card:not(:disabled):active {
 .trend-sheet {
   /* Both include the 34 px terms strip under the sheet (see .trend-legal). */
   --trend-peek: calc(clamp(76px, calc(100dvh - 450px), 300px) + 34px);
-  --trend-tucked: 118px;
+  --trend-tucked: 136px; /* TUCKED_PX in home-browse-panel.tsx */
   /* The sheet is as tall as the screen and is moved, not resized: a transform glides on the compositor, while animating
      its top edge made every frame lay the page out again (the stutter). */
   --trend-y: calc(100% - var(--trend-peek));
@@ -2279,4 +2279,92 @@ html.screen-fade :not(main)::after {
     color-mix(in srgb, var(--primary) 10%, transparent),
     color-mix(in srgb, var(--primary) 3%, transparent)
   );
+}
+
+/* 프로필 공유: the screen behind blurs and dims little by little, and the card drops in from above (settling with a small
+   bounce); going, the card lifts away and the blur clears. */
+@keyframes share-card-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-72px) scale(0.96);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(8px) scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes share-card-out {
+  to {
+    opacity: 0;
+    transform: translateY(-40px) scale(0.97);
+  }
+}
+
+@keyframes share-blur-in {
+  from {
+    background-color: rgba(15, 23, 42, 0);
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+  }
+  to {
+    background-color: rgba(15, 23, 42, 0.25);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+}
+
+@keyframes share-blur-out {
+  from {
+    background-color: rgba(15, 23, 42, 0.25);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  to {
+    background-color: rgba(15, 23, 42, 0);
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+  }
+}
+
+@keyframes share-x-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.share-blur-in {
+  animation: share-blur-in 480ms ease-out both;
+}
+
+.share-blur-out {
+  animation: share-blur-out 220ms ease-in both;
+}
+
+.share-card-in {
+  animation: share-card-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.share-card-out {
+  animation: share-card-out 200ms ease-in both;
+}
+
+.share-x-in {
+  animation: share-x-in 320ms ease-out 300ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-card-in,
+  .share-card-out,
+  .share-blur-in,
+  .share-blur-out,
+  .share-x-in {
+    animation-duration: 0.01ms;
+    animation-delay: 0ms;
+  }
 }

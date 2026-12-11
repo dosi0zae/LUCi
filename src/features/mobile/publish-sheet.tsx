@@ -8,6 +8,7 @@ import { useSheetDismiss } from "@/features/mobile/use-sheet-dismiss";
 import { cn } from "@/lib/utils";
 import { PlacePhoto } from "@/features/mobile/place-photo";
 import type { MobilePlace, TripVisibility } from "@/features/mobile/mobile-data";
+import { readDefaultVisibility } from "@/features/mobile/settings-prefs";
 import { useT } from "@/features/mobile/i18n/i18n-context";
 import type { TranslationKey } from "@/features/mobile/i18n/translations";
 
@@ -59,7 +60,7 @@ export function PublishSheet({ defaultDescription = "", defaultTitle = "", onCan
   const [description, setDescription] = useState(defaultDescription);
   const titleRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
-  const [visibility, setVisibility] = useState<TripVisibility>("public");
+  const [visibility, setVisibility] = useState<TripVisibility>(() => readDefaultVisibility());
   // Default cover: the first spot that has a real photo.
   const [coverPlaceId, setCoverPlaceId] = useState(
     () => (places.find((place) => place.image) ?? places[0])?.id ?? "",

@@ -150,6 +150,8 @@ export type FeedTrip = {
   description: string;
   authorHandle: string;
   authorName: string;
+  // The author's picture (their upload or Google photo), for other people's courses from the server.
+  authorPicture?: string;
   visibility: TripVisibility;
   placeIds: string[];
   likes: number;

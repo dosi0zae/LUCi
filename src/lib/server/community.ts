@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { FeedTrip, TripComment, TripVisibility } from "@/features/mobile/mobile-data";
 import { query } from "@/lib/server/db";
+import { pictureUrl } from "@/lib/server/profiles";
 
 // What everyone sees: other people's public courses and the real like / save / comment numbers.
 
@@ -29,6 +30,9 @@ type FeedRow = {
   translations: FeedTrip["translations"] | null;
   published_on: string | Date;
   updated_at: Date;
+  author_picture: string | null;
+  has_avatar: boolean;
+  avatar_updated_at: Date | null;
 };
 
 const FEED_LIMIT = 150;
@@ -38,7 +42,8 @@ const FEED_LIMIT = 150;
 export async function readPublicCourses(viewerId: string | null): Promise<FeedTrip[]> {
   const rows = await query<FeedRow>(
     `select c.id, c.author_id, p.handle as author_handle, coalesce(nullif(p.display_name, ''), p.name) as author_name, c.title, c.description, c.place_ids, c.cover_place_id,
-            c.cover_image is not null as has_cover, c.visibility, c.translations, c.published_on, c.updated_at
+            c.cover_image is not null as has_cover, c.visibility, c.translations, c.published_on, c.updated_at,
+            p.picture as author_picture, p.avatar_image is not null as has_avatar, p.avatar_updated_at
      from courses c join profiles p on p.id = c.author_id
      where c.visibility = 'public' and not c.hidden and ($1::uuid is null or c.author_id <> $1::uuid)
      order by c.created_at desc
@@ -63,6 +68,10 @@ export async function readPublicCourses(viewerId: string | null): Promise<FeedTr
     ...(row.cover_place_id ? { coverPlaceId: row.cover_place_id } : {}),
     ...(row.has_cover ? { coverImage: `/api/course-cover/${row.id}?v=${row.updated_at.getTime()}` } : {}),
     ...(row.translations ? { translations: row.translations } : {}),
+    ...(() => {
+      const picture = pictureUrl({ handle: row.author_handle, picture: row.author_picture, has_avatar: row.has_avatar, avatar_updated_at: row.avatar_updated_at });
+      return picture ? { authorPicture: picture } : {};
+    })(),
   }));
 }
 

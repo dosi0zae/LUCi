@@ -36,7 +36,8 @@ const MORPH_COUNT = 4;
 const SETTLE_MS = 440;
 // The strip at the very bottom with the terms / privacy links: the sheet rests above it while low.
 const LEGAL_STRIP_PX = 34;
-const TUCKED_PX = 84 + LEGAL_STRIP_PX;
+// Tucked: the handle and the title with room under it (it looked cramped against the terms strip at 84).
+const TUCKED_PX = 102 + LEGAL_STRIP_PX;
 const HALF_RATIO = 0.4;
 // How long after the sheet starts opening the explore tab takes over (the sheet and the photos have arrived).
 export const TREND_HANDOVER_MS = 480;
@@ -586,8 +587,10 @@ export function HomeTrendSheet({
       dragTopRef.current = null;
       // A tap on a card is the card's (it opens the course).
       if (drag.fromList) return;
-      // A tap on the handle: tucked <-> peek; on the list face, back down to peek.
-      onModeChange(mode === "tucked" ? "peek" : mode === "peek" ? "tucked" : "peek");
+      // A tap on the handle opens it a step: tucked -> peek, peek -> all the way open; open, back down to peek.
+      // settleTo, not onModeChange: opening has to hand over to the explore screen the way a drag does (else it is a list with
+      // a dead Back button).
+      settleTo(mode === "tucked" ? "peek" : mode === "peek" ? "open" : "peek");
       return;
     }
     // Where a flick would carry the sheet, then the nearest resting state to that. Pushed up from the cards (like
@@ -742,7 +745,7 @@ export function HomeTrendSheet({
         >
           <div className="shrink-0 cursor-grab touch-none px-5 active:cursor-grabbing" {...dragHandlers}>
             {/* The same grab handle as the place sheet and the share sheet. */}
-            <button aria-label={t(mode === "tucked" ? "homeTrendShow" : "homeTrendTuck")} className="flex w-full justify-center pb-3 pt-3" type="button">
+            <button aria-label={t(mode === "tucked" || mode === "peek" ? "homeTrendShow" : "homeTrendTuck")} className="flex w-full justify-center pb-3 pt-3" type="button">
               <span className="h-1.5 w-11 rounded-full bg-border-strong" />
             </button>
             <div className="flex items-center gap-3">
@@ -753,7 +756,7 @@ export function HomeTrendSheet({
                 <h2 className="text-[1.375rem] font-extrabold leading-7 tracking-tight" data-trend-title id="home-trend-title">
                   {t("homeBrowseTitle")}
                 </h2>
-                <p className="mt-0.5 truncate text-[0.8125rem] font-semibold text-muted">{t("homeTrendSubtitle")}</p>
+                <p className="mt-0.5 truncate text-xs font-semibold text-muted">{t("homeTrendSubtitle")}</p>
               </div>
             </div>
           </div>

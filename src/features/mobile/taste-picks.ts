@@ -5,16 +5,21 @@ import type { PlaceCategory } from "@/features/mobile/mobile-data";
 // categories and tags (and the pace of a day), which nudge recommendations and the order of the explore feed. Kept with
 // the profile on the device and, signed in, on the account.
 
-export const TASTE_QUESTIONS = ["fame", "novelty", "mood", "era", "setting", "pace"] as const;
+export const TASTE_QUESTIONS = ["company", "fame", "novelty", "mood", "era", "setting", "pace"] as const;
 export type TasteQuestion = (typeof TASTE_QUESTIONS)[number];
 // "a" = the left card, "b" = the right one, "both" = 둘 다 좋아요 (no lean either way).
 export type TasteAnswer = "a" | "b" | "both";
-export type TastePicks = { answers: Partial<Record<TasteQuestion, TasteAnswer>> };
+// Who comes along, asked only after "누군가와 함께" on the company question.
+export const TASTE_COMPANIONS = ["friends", "couple", "family"] as const;
+export type TasteCompanion = (typeof TASTE_COMPANIONS)[number];
+export type TastePicks = { answers: Partial<Record<TasteQuestion, TasteAnswer>>; companion?: TasteCompanion };
 
 type Lean = { categories?: PlaceCategory[]; tags?: string[] };
 
 // What each side means, in the app's own vocabulary: place categories and attribute tags (attribute-vocab.json).
 const LEANS: Record<TasteQuestion, { a: Lean; b: Lean }> = {
+  // 혼자서 자유롭게 / 누군가와 함께 (with whom: COMPANION_LEANS)
+  company: { a: { tags: ["혼자", "조용함"] }, b: {} },
   // 요즘 뜨는 핫플 / 아는 사람만 아는 로컬
   fame: { a: { tags: ["포토존", "활기참"] }, b: { tags: ["도보코스", "조용함"] } },
   // 새로운 경험에 도전 / 검증된 곳으로 안전하게
@@ -29,8 +34,14 @@ const LEANS: Record<TasteQuestion, { a: Lean; b: Lean }> = {
   pace: { a: {}, b: {} },
 };
 
+const COMPANION_LEANS: Record<TasteCompanion, Lean> = {
+  friends: { tags: ["친구모임", "활기참"] },
+  couple: { tags: ["커플", "로맨틱", "야경"] },
+  family: { tags: ["가족동반", "도보코스"] },
+};
+
 export function isTasteSet(picks: TastePicks | null | undefined): picks is TastePicks {
-  return Boolean(picks && Object.values(picks.answers).some((answer) => answer === "a" || answer === "b"));
+  return Boolean(picks && (picks.companion || Object.values(picks.answers).some((answer) => answer === "a" || answer === "b")));
 }
 
 // Anything read from storage, the account or a request: only known questions and answers survive. (The first version
@@ -47,7 +58,10 @@ export function normalizeTastePicks(value: unknown): TastePicks | null {
       answers[question] = answer;
     }
   }
-  const picks = { answers };
+  const rawCompanion = (value as { companion?: unknown }).companion;
+  const companion =
+    answers.company === "b" && TASTE_COMPANIONS.includes(rawCompanion as TasteCompanion) ? (rawCompanion as TasteCompanion) : undefined;
+  const picks: TastePicks = companion ? { answers, companion } : { answers };
   return isTasteSet(picks) ? picks : null;
 }
 
@@ -61,6 +75,9 @@ export function tasteToPreference(picks: TastePicks | null): { categories: Place
       categories.push(...(LEANS[question][answer].categories ?? []));
       tags.push(...(LEANS[question][answer].tags ?? []));
     }
+  }
+  if (picks?.companion) {
+    tags.push(...(COMPANION_LEANS[picks.companion].tags ?? []));
   }
   return { categories: [...new Set(categories)], tags: [...new Set(tags)] };
 }

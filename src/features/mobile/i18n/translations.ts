@@ -136,11 +136,43 @@ const ko = {
 
   tasteSkip: "건너뛰기",
 
+  tasteSkipped: "건너뛰었어요",
+
 
   tasteReset: "나의 취향 초기화",
 
 
   tasteStep: "{n} / {total}",
+
+
+  tasteQ_company: "누구랑 여행해요?",
+
+
+  tasteA_company: "혼자서 자유롭게",
+
+
+  tasteB_company: "누군가와 함께",
+
+
+  tasteShortA_company: "혼자",
+
+
+  tasteShortB_company: "함께",
+
+
+  tasteQ_companion: "누구와 함께해요?",
+
+
+  tasteCompanion_friends: "친구",
+
+
+  tasteCompanion_couple: "연인",
+
+
+  tasteCompanion_family: "가족",
+
+
+  tasteTapHint: "하나를 눌러 골라요",
 
 
   tasteQ_fame: "어떤 곳이 끌려요?",
@@ -500,6 +532,23 @@ const ko = {
   tabLiked: "좋아요한 코스",
   tabRecent: "최근 본 코스",
   tabSettings: "설정",
+  profileShareTitle: "프로필 공유",
+  profileShareButton: "공유하기",
+  profileShareHint: "QR을 찍거나 링크를 열면 내 프로필과 코스를 볼 수 있어요.",
+  profileShareQrAria: "프로필 QR 코드",
+  settingsAccount: "계정",
+  settingsGoogleAccount: "Google 계정",
+  settingsDeleteAccount: "회원 탈퇴",
+  confirmDeleteTitle: "정말 탈퇴할까요?",
+  confirmDeleteBody: "올린 코스, 댓글, 좋아요, 팔로우가 모두 지워지고 되돌릴 수 없어요.",
+  confirmDeleteOk: "탈퇴하기",
+  deleteAccountFailed: "탈퇴하지 못했어요. 잠시 후 다시 해주세요.",
+  settingsDefaultVisibility: "새 코스 공개 범위",
+  settingsDefaultVisibilityHint: "코스를 올릴 때 처음 골라져 있는 값이에요.",
+  settingsDisplay: "화면",
+  settingsHelp: "도움",
+  settingsInfo: "정보",
+  settingsVersion: "버전",
   emptyMine: "아직 만든 코스가 없어요. 홈에서 코스를 확정해보세요.",
   emptySaved: "아직 저장한 코스가 없어요. 탐색이나 랭킹에서 마음에 드는 코스를 저장해보세요.",
   emptyLiked: "아직 좋아요한 코스가 없어요. 마음에 드는 코스에 하트를 눌러보세요.",
@@ -682,11 +731,43 @@ const en: Dictionary = {
 
   tasteSkip: "Skip",
 
+  tasteSkipped: "Skipped",
+
 
   tasteReset: "Reset my taste",
 
 
   tasteStep: "{n} / {total}",
+
+
+  tasteQ_company: "Who do you travel with?",
+
+
+  tasteA_company: "Solo, at my own pace",
+
+
+  tasteB_company: "With someone",
+
+
+  tasteShortA_company: "Solo",
+
+
+  tasteShortB_company: "Together",
+
+
+  tasteQ_companion: "Who's coming along?",
+
+
+  tasteCompanion_friends: "Friends",
+
+
+  tasteCompanion_couple: "Partner",
+
+
+  tasteCompanion_family: "Family",
+
+
+  tasteTapHint: "Tap one to choose",
 
 
   tasteQ_fame: "Which draws you more?",
@@ -819,7 +900,7 @@ const en: Dictionary = {
 
 
 
-  tasteBoth: "I like both",
+  tasteBoth: "Both",
 
 
 
@@ -1046,6 +1127,23 @@ const en: Dictionary = {
   tabLiked: "Liked courses",
   tabRecent: "Recently viewed",
   tabSettings: "Settings",
+  profileShareTitle: "Share profile",
+  profileShareButton: "Share",
+  profileShareHint: "Scan the QR or open the link to see my profile and courses.",
+  profileShareQrAria: "Profile QR code",
+  settingsAccount: "Account",
+  settingsGoogleAccount: "Google account",
+  settingsDeleteAccount: "Delete account",
+  confirmDeleteTitle: "Delete your account?",
+  confirmDeleteBody: "Your courses, comments, likes and follows will be deleted. This can't be undone.",
+  confirmDeleteOk: "Delete",
+  deleteAccountFailed: "Couldn't delete the account. Please try again later.",
+  settingsDefaultVisibility: "New course visibility",
+  settingsDefaultVisibilityHint: "What's picked first when you post a course.",
+  settingsDisplay: "Display",
+  settingsHelp: "Help",
+  settingsInfo: "About",
+  settingsVersion: "Version",
   emptyMine: "No courses yet. Confirm one from the home tab.",
   emptySaved: "No saved courses yet. Save one from Explore or Ranking.",
   emptyLiked: "No liked courses yet. Tap the heart on a course you like.",
@@ -1225,11 +1323,43 @@ const ja: Dictionary = {
 
   tasteSkip: "スキップ",
 
+  tasteSkipped: "スキップ済み",
+
 
   tasteReset: "好みをリセット",
 
 
   tasteStep: "{n} / {total}",
+
+
+  tasteQ_company: "誰と旅行する？",
+
+
+  tasteA_company: "ひとりで自由に",
+
+
+  tasteB_company: "誰かと一緒に",
+
+
+  tasteShortA_company: "ひとり",
+
+
+  tasteShortB_company: "一緒",
+
+
+  tasteQ_companion: "誰と一緒？",
+
+
+  tasteCompanion_friends: "友だち",
+
+
+  tasteCompanion_couple: "恋人",
+
+
+  tasteCompanion_family: "家族",
+
+
+  tasteTapHint: "ひとつタップして選んでね",
 
 
   tasteQ_fame: "どちらに惹かれる？",
@@ -1589,6 +1719,23 @@ const ja: Dictionary = {
   tabLiked: "いいねしたコース",
   tabRecent: "最近見たコース",
   tabSettings: "設定",
+  profileShareTitle: "プロフィールを共有",
+  profileShareButton: "共有",
+  profileShareHint: "QRを読み取るかリンクを開くと、プロフィールとコースが見られます。",
+  profileShareQrAria: "プロフィールのQRコード",
+  settingsAccount: "アカウント",
+  settingsGoogleAccount: "Google アカウント",
+  settingsDeleteAccount: "退会する",
+  confirmDeleteTitle: "本当に退会しますか？",
+  confirmDeleteBody: "投稿したコース、コメント、いいね、フォローがすべて削除され、元に戻せません。",
+  confirmDeleteOk: "退会する",
+  deleteAccountFailed: "退会できませんでした。しばらくしてからもう一度お試しください。",
+  settingsDefaultVisibility: "新しいコースの公開範囲",
+  settingsDefaultVisibilityHint: "コースを投稿するときの初期設定です。",
+  settingsDisplay: "表示",
+  settingsHelp: "ヘルプ",
+  settingsInfo: "情報",
+  settingsVersion: "バージョン",
   emptyMine: "まだ作成したコースがありません。ホームでコースを確定してみましょう。",
   emptySaved: "まだ保存したコースがありません。「探す」タブやランキングで気に入ったコースを保存しましょう。",
   emptyLiked: "まだいいねしたコースがありません。気に入ったコースにハートを押してみましょう。",
@@ -1768,11 +1915,43 @@ const zh: Dictionary = {
 
   tasteSkip: "跳过",
 
+  tasteSkipped: "已跳过",
+
 
   tasteReset: "重置我的偏好",
 
 
   tasteStep: "{n} / {total}",
+
+
+  tasteQ_company: "你和谁一起旅行？",
+
+
+  tasteA_company: "一个人自由行",
+
+
+  tasteB_company: "和别人一起",
+
+
+  tasteShortA_company: "独自",
+
+
+  tasteShortB_company: "结伴",
+
+
+  tasteQ_companion: "和谁一起？",
+
+
+  tasteCompanion_friends: "朋友",
+
+
+  tasteCompanion_couple: "恋人",
+
+
+  tasteCompanion_family: "家人",
+
+
+  tasteTapHint: "点一个来选择",
 
 
   tasteQ_fame: "哪种更吸引你？",
@@ -2132,6 +2311,23 @@ const zh: Dictionary = {
   tabLiked: "点赞的路线",
   tabRecent: "最近浏览",
   tabSettings: "设置",
+  profileShareTitle: "分享主页",
+  profileShareButton: "分享",
+  profileShareHint: "扫描二维码或打开链接，即可查看我的主页和路线。",
+  profileShareQrAria: "主页二维码",
+  settingsAccount: "账户",
+  settingsGoogleAccount: "Google 账户",
+  settingsDeleteAccount: "注销账户",
+  confirmDeleteTitle: "确定要注销吗？",
+  confirmDeleteBody: "你发布的路线、评论、点赞和关注都会被删除，且无法恢复。",
+  confirmDeleteOk: "注销",
+  deleteAccountFailed: "注销失败，请稍后再试。",
+  settingsDefaultVisibility: "新路线的公开范围",
+  settingsDefaultVisibilityHint: "发布路线时的默认选项。",
+  settingsDisplay: "显示",
+  settingsHelp: "帮助",
+  settingsInfo: "关于",
+  settingsVersion: "版本",
   emptyMine: "还没有创建的路线。在首页确定一条路线吧。",
   emptySaved: "还没有收藏的路线。在探索或排行榜中收藏喜欢的路线吧。",
   emptyLiked: "还没有点赞的路线。给喜欢的路线点个赞吧。",

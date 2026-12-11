@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { BookmarkIcon, CommentIcon, HeartIcon, MoreIcon } from "@/components/layout/app-icons";
-import { MyBadge, SampleBadge } from "@/features/mobile/my-badge";
+import { MyBadge, ProfileAvatar, SampleBadge, hasAuthorAvatar } from "@/features/mobile/my-badge";
 import { PopOnActive, RollingNumber } from "@/features/mobile/motion";
 import { PlacePhoto } from "@/features/mobile/place-photo";
 import { getTripCoverPlace, localizePlace, localizeTrip, type FeedTrip, type TripVisibility } from "@/features/mobile/mobile-data";
@@ -21,6 +21,8 @@ type TripFeedListProps = {
   onToggleLike: (id: string) => void;
   onToggleSave: (id: string) => void;
   emptyLabel: string;
+  // On someone's own profile every card is theirs: no picture on each.
+  hideAuthorAvatar?: boolean;
   // Given: your own courses get a ⋯ menu on their card to change who can see them.
   onSetVisibility?: (id: string, visibility: TripVisibility) => void;
   // Given: "둘 중 어디?" cards are mixed into the list (course-duel-card.tsx).
@@ -29,6 +31,7 @@ type TripFeedListProps = {
 
 export function TripFeedList({
   emptyLabel,
+  hideAuthorAvatar = false,
   likedIds,
   mode,
   onOpenTrip,
@@ -50,7 +53,7 @@ export function TripFeedList({
 
   if (trips.length === 0) {
     return (
-      <p className="ios-row p-6 text-center text-[0.9375rem] text-muted">
+      <p className="ios-row break-keep p-6 text-center text-[0.9375rem] text-muted text-balance">
         {emptyLabel}
       </p>
     );
@@ -75,9 +78,9 @@ export function TripFeedList({
             data-trip-id={trip.id}
           >
             {/* Pinned to the card's top-right, with the same inset as the content's left edge. */}
-            {(trip.isMine || trip.isSample) && (
+            {(trip.isMine || trip.isSample || (!hideAuthorAvatar && hasAuthorAvatar(trip))) && (
               <span className="pointer-events-none absolute right-4 top-[1.125rem]">
-                {trip.isMine ? <MyBadge /> : <SampleBadge />}
+                {trip.isMine ? <MyBadge /> : trip.isSample ? <SampleBadge /> : <ProfileAvatar label={trip.authorName} picture={trip.authorPicture ?? null} />}
               </span>
             )}
             <button

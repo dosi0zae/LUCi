@@ -12,6 +12,12 @@ export const MyPictureContext = createContext<string | null>(null);
 // The round person mark used for "me" everywhere: the person's own profile picture when they are signed in (and have one), else the
 // app's person icon in blue on frosted white. The white ring and the faint shadow keep its edge on a card and on a photo. The course
 // badge and the side menu's profile box both use it, so they look the same.
+// Someone else's course: their picture where "my course" would show (the person icon when they have none). Sample courses and
+// courses opened from a share link have no person behind them, so nothing.
+export function hasAuthorAvatar(trip: { isMine?: boolean; isSample?: boolean; authorHandle?: string }) {
+  return !trip.isMine && !trip.isSample && Boolean(trip.authorHandle) && trip.authorHandle !== "shared-link" && trip.authorHandle !== "you";
+}
+
 export function ProfileAvatar({ className, iconClassName, label, picture }: { className?: string; iconClassName?: string; label?: string; picture: string | null }) {
   return (
     <span

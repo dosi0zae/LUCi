@@ -12,13 +12,13 @@ import { cn } from "@/lib/utils";
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 // "의견 보내기" opens this form (in a new tab).
-const FEEDBACK_FORM_URL = "https://forms.gle/w5HA1r9NAAGmXWTL6";
+export const FEEDBACK_FORM_URL = "https://forms.gle/w5HA1r9NAAGmXWTL6";
 
 // The language row is named in a language other than the one that is set, so someone who ended up in a language they cannot
 // read can still find it ("Language" for everyone but English, and "언어" when English is set).
-const LANGUAGE_ROW_LABEL: Record<string, string> = { ko: "Language", en: "언어", ja: "Language", zh: "Language" };
+export const LANGUAGE_ROW_LABEL: Record<string, string> = { ko: "Language", en: "언어", ja: "Language", zh: "Language" };
 
-const THEME_MODES: { id: ThemeMode; labelKey: "themeAuto" | "themeLight" | "themeDark" }[] = [
+export const THEME_MODES: { id: ThemeMode; labelKey: "themeAuto" | "themeLight" | "themeDark" }[] = [
   { id: "auto", labelKey: "themeAuto" },
   { id: "light", labelKey: "themeLight" },
   { id: "dark", labelKey: "themeDark" },
@@ -264,53 +264,66 @@ export function SideMenu({ account, onClose, onExplore, onOpenMap, onProfile, on
       </nav>
 
       {confirming && (
-        <div
-          className="sheet-backdrop absolute inset-0 z-10 grid place-items-center bg-black/35 px-7"
-          onClick={() => setConfirming(null)}
-          role="presentation"
-        >
-          {/* The app's own dialog look (as the "optimize the route?" question): a frosted, very round card, a tinted icon, and round pill
-              buttons: the blue one does it, the grey one is the way out. */}
-          <div
-            aria-labelledby="menu-confirm-title"
-            aria-modal="true"
-            className="sheet-panel read-surface w-full max-w-[20rem] rounded-[2rem] p-6 text-center"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-          >
-            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary-soft text-primary-strong">
-              {confirming === "tutorial" ? <HelpIcon className="h-7 w-7" /> : <MessageIcon className="h-7 w-7" />}
-            </span>
-            <h3 className="mt-4 text-xl font-extrabold tracking-tight" id="menu-confirm-title">
-              {t(confirming === "tutorial" ? "confirmTutorialTitle" : "confirmFeedbackTitle")}
-            </h3>
-            <p className="mt-1.5 break-keep text-sm leading-6 text-muted-strong text-balance">
-              {t(confirming === "tutorial" ? "confirmTutorialBody" : "confirmFeedbackBody")}
-            </p>
-            <div className="mt-6 grid gap-2.5">
-              <button
-                className="h-12 rounded-full bg-primary text-base font-extrabold text-white shadow-[0_8px_20px_-6px_rgba(47,111,228,0.55)] transition active:scale-[0.98]"
-                onClick={() => {
-                  const which = confirming;
-                  setConfirming(null);
-                  if (which === "tutorial") {
-                    onClose();
-                    onTutorial();
-                  } else {
-                    window.open(FEEDBACK_FORM_URL, "_blank", "noopener,noreferrer");
-                  }
-                }}
-                type="button"
-              >
-                {t(confirming === "tutorial" ? "confirmTutorialOk" : "confirmFeedbackOk")}
-              </button>
-              <button className="ios-btn h-12 rounded-full text-base font-bold transition active:scale-[0.98]" onClick={() => setConfirming(null)} type="button">
-                {t("cancel")}
-              </button>
-            </div>
-          </div>
-        </div>
+        <MenuConfirmDialog
+          kind={confirming}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            const which = confirming;
+            setConfirming(null);
+            if (which === "tutorial") {
+              onClose();
+              onTutorial();
+            } else {
+              openFeedbackForm();
+            }
+          }}
+        />
       )}
+    </div>
+  );
+}
+
+
+export function openFeedbackForm() {
+  window.open(FEEDBACK_FORM_URL, "_blank", "noopener,noreferrer");
+}
+
+// The question asked before "사용법 다시 보기" or "의견 보내기" does anything (the side menu and the settings screen share it).
+// The app's own dialog look (as the "optimize the route?" question): a frosted, very round card, a tinted icon, and round pill
+// buttons: the blue one does it, the grey one is the way out.
+export function MenuConfirmDialog({ kind, onCancel, onConfirm }: { kind: "tutorial" | "feedback"; onCancel: () => void; onConfirm: () => void }) {
+  const t = useT();
+  return (
+    <div className="sheet-backdrop absolute inset-0 z-[60] grid place-items-center bg-black/35 px-7" onClick={onCancel} role="presentation">
+      <div
+        aria-labelledby="menu-confirm-title"
+        aria-modal="true"
+        className="sheet-panel read-surface w-full max-w-[20rem] rounded-[2rem] p-6 text-center"
+        onClick={(event) => event.stopPropagation()}
+        role="dialog"
+      >
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary-soft text-primary-strong">
+          {kind === "tutorial" ? <HelpIcon className="h-7 w-7" /> : <MessageIcon className="h-7 w-7" />}
+        </span>
+        <h3 className="mt-4 text-xl font-extrabold tracking-tight" id="menu-confirm-title">
+          {t(kind === "tutorial" ? "confirmTutorialTitle" : "confirmFeedbackTitle")}
+        </h3>
+        <p className="mt-1.5 break-keep text-sm leading-6 text-muted-strong text-balance">
+          {t(kind === "tutorial" ? "confirmTutorialBody" : "confirmFeedbackBody")}
+        </p>
+        <div className="mt-6 grid gap-2.5">
+          <button
+            className="h-12 rounded-full bg-primary text-base font-extrabold text-white shadow-[0_8px_20px_-6px_rgba(47,111,228,0.55)] transition active:scale-[0.98]"
+            onClick={onConfirm}
+            type="button"
+          >
+            {t(kind === "tutorial" ? "confirmTutorialOk" : "confirmFeedbackOk")}
+          </button>
+          <button className="ios-btn h-12 rounded-full text-base font-bold transition active:scale-[0.98]" onClick={onCancel} type="button">
+            {t("cancel")}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

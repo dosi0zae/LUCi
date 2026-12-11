@@ -1,9 +1,16 @@
 "use client";
 
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowLeftIcon, ArrowRightIcon, CloseIcon } from "@/components/layout/app-icons";
+import { Fragment, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, CloseIcon } from "@/components/layout/app-icons";
 import { useT } from "@/features/mobile/i18n/i18n-context";
-import { TASTE_QUESTIONS, type TasteAnswer, type TastePicks, type TasteQuestion } from "@/features/mobile/taste-picks";
+import {
+  TASTE_COMPANIONS,
+  TASTE_QUESTIONS,
+  type TasteAnswer,
+  type TasteCompanion,
+  type TastePicks,
+  type TasteQuestion,
+} from "@/features/mobile/taste-picks";
 import { cn } from "@/lib/utils";
 
 type Translate = ReturnType<typeof useT>;
@@ -19,6 +26,11 @@ const svg = (paths: React.ReactNode): Picto =>
     );
   };
 const PICTOS: Record<TasteQuestion, { a: Picto; b: Picto }> = {
+  company: {
+    // one person / two people
+    a: svg(<><circle cx="12" cy="8" r="3.2" /><path d="M5.5 20v-1.2a6.5 6.5 0 0 1 13 0V20" /></>),
+    b: svg(<><circle cx="9" cy="8.5" r="2.8" /><path d="M3.5 19.5v-1a5.5 5.5 0 0 1 11 0v1" /><circle cx="16.5" cy="9" r="2.4" /><path d="M16 13.2a4.8 4.8 0 0 1 5 4.8v1.5" /></>),
+  },
   fame: {
     // a flame / a small shop with an awning
     a: svg(<path d="M12 21c-3.9 0-6.5-2.6-6.5-6 0-3.2 2.4-5 3.6-7.5.5 1.6 1.4 2.6 2.4 3 .2-3.2 1.7-5.6 3.9-7.5-.2 3 1.1 4.6 2.5 6.4 1.1 1.4 1.6 2.6 1.6 4.1 0 4.2-3.1 7.5-7.5 7.5z" />),
@@ -52,10 +64,27 @@ const PICTOS: Record<TasteQuestion, { a: Picto; b: Picto }> = {
 };
 
 
-// The side someone leaned to on each answered question, as short words ("로컬", "한적", "역사").
+// Who comes along (the step after "누군가와 함께").
+const COMPANION_PICTOS: Record<TasteCompanion, Picto> = {
+  // a small group
+  friends: svg(<><circle cx="12" cy="7.5" r="2.5" /><path d="M7.5 19v-1.5a4.5 4.5 0 0 1 9 0V19" /><circle cx="5" cy="10" r="2" /><path d="M2 18.5v-1a3.2 3.2 0 0 1 4-3" /><circle cx="19" cy="10" r="2" /><path d="M22 18.5v-1a3.2 3.2 0 0 0-4-3" /></>),
+  // a heart
+  couple: svg(<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" />),
+  // a house with a person inside
+  family: svg(<><path d="M3.5 11 12 4l8.5 7" /><path d="M5.5 9.5V20h13V9.5" /><circle cx="12" cy="12.5" r="1.8" /><path d="M9 20v-1.5a3 3 0 0 1 6 0V20" /></>),
+};
+
+// The steps in order: the questions, with "who comes along" right after company when that was "누군가와 함께".
+type Step = TasteQuestion | "companion";
+function stepsFor(answers: TastePicks["answers"]): Step[] {
+  return TASTE_QUESTIONS.flatMap((question): Step[] => (question === "company" && answers.company === "b" ? ["company", "companion"] : [question]));
+}
+
+// The side someone leaned to on each answered question, as short words ("혼자", "로컬", "한적").
 export function tasteLabels(picks: TastePicks, t: Translate): string[] {
   return TASTE_QUESTIONS.flatMap((question) => {
     const answer = picks.answers[question];
+    if (question === "company" && answer === "b" && picks.companion) return [t(`tasteCompanion_${picks.companion}`)];
     if (answer === "a") return [t(`tasteShortA_${question}`)];
     if (answer === "b") return [t(`tasteShortB_${question}`)];
     return [];
@@ -84,8 +113,11 @@ export function TasteSheet({
   const t = useT();
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<TastePicks["answers"]>(initial?.answers ?? {});
+  const [companion, setCompanion] = useState<TasteCompanion | undefined>(initial?.companion);
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  // Questions passed with 건너뛰기 this time, so stepping back to one shows it was skipped (not saved: a skip is just no answer).
+  const [skipped, setSkipped] = useState<Set<Step>>(() => new Set());
   // While the card flies off after a pick: which way (and nothing can be picked meanwhile).
   const [leaving, setLeaving] = useState<"a" | "b" | "up" | null>(null);
   // Closing: the screen slides away (like a course screen) before it goes.
@@ -96,28 +128,67 @@ export function TasteSheet({
     window.setTimeout(after, 240);
   }
   const dragRef = useRef<{ startX: number; pointerId: number; moved: boolean } | null>(null);
-  const question: TasteQuestion = TASTE_QUESTIONS[step];
-  const total = TASTE_QUESTIONS.length;
+  const steps = stepsFor(answers);
+  const total = steps.length;
+  const stepKey: Step = steps[Math.min(step, total - 1)];
+  // The question shown (the companion step reads as part of company for the pictures and texts it does not have).
+  const question: TasteQuestion = stepKey === "companion" ? "company" : stepKey;
+
+  // Moves on after a pick: the card flies off (left, right or up), then the next step comes, or after the last one the picks go back.
+  function advance(nextAnswers: TastePicks["answers"], nextCompanion: TasteCompanion | undefined, fly: "a" | "b" | "up") {
+    setLeaving(fly);
+    const nextTotal = stepsFor(nextAnswers).length;
+    window.setTimeout(() => {
+      setLeaving(null);
+      setDragX(0);
+      if (step >= nextTotal - 1) {
+        close(() => onSave(nextCompanion ? { answers: nextAnswers, companion: nextCompanion } : { answers: nextAnswers }));
+      } else {
+        setStep(step + 1);
+      }
+    }, FLY_MS);
+  }
+
+  function markSkipped(skip: boolean) {
+    setSkipped((current) => {
+      const updated = new Set(current);
+      if (skip) {
+        updated.add(stepKey);
+      } else {
+        updated.delete(stepKey);
+      }
+      return updated;
+    });
+  }
 
   function answer(value: TasteAnswer | null) {
     if (leaving) return;
+    if (stepKey === "companion") {
+      // 건너뛰기 on "who": no companion.
+      setCompanion(undefined);
+      markSkipped(true);
+      advance(answers, undefined, "up");
+      return;
+    }
     const next = { ...answers };
     if (value) {
       next[question] = value;
     } else {
       delete next[question];
     }
+    // Leaving "누군가와 함께" drops who came along.
+    const nextCompanion = question === "company" && next.company !== "b" ? undefined : companion;
     setAnswers(next);
-    setLeaving(value === "a" ? "a" : value === "b" ? "b" : "up");
-    window.setTimeout(() => {
-      setLeaving(null);
-      setDragX(0);
-      if (step === total - 1) {
-        close(() => onSave({ answers: next }));
-      } else {
-        setStep(step + 1);
-      }
-    }, FLY_MS);
+    setCompanion(nextCompanion);
+    markSkipped(!value);
+    advance(next, nextCompanion, value === "a" ? "a" : value === "b" ? "b" : "up");
+  }
+
+  function pickCompanion(value: TasteCompanion) {
+    if (leaving) return;
+    setCompanion(value);
+    markSkipped(false);
+    advance(answers, value, "up");
   }
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -166,11 +237,14 @@ export function TasteSheet({
     opacity: leaving ? 0 : 1,
     transition: isDragging ? "none" : `transform ${FLY_MS}ms ease-out, opacity ${FLY_MS}ms ease-out`,
   };
-  const current = answers[question];
+  const current = stepKey === "companion" ? undefined : answers[question];
+  const isSkipped = stepKey === "companion" ? !companion && skipped.has(stepKey) : !current && skipped.has(stepKey);
+  const nextStep: Step | undefined = steps[step + 1];
 
   const side = (which: "a" | "b") => {
     const lean = which === "a" ? leanA : leanB;
-    const chosen = current === which;
+    // "둘 다 좋아요" lights both sides, so stepping back to it shows what was picked.
+    const chosen = current === which || current === "both";
     const Picto = PICTOS[question][which];
     return (
       <button
@@ -211,18 +285,53 @@ export function TasteSheet({
 
       {/* Progress: one bar per question. */}
       <div className="flex gap-1.5 px-5">
-        {TASTE_QUESTIONS.map((name, index) => (
+        {steps.map((name, index) => (
           <span className={cn("h-1 flex-1 rounded-full transition-colors", index <= step ? "bg-primary" : "bg-surface-muted")} key={name} />
         ))}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col px-5 pt-6">
-        <p className="text-sm text-muted">{t("tasteSwipeHint")}</p>
-        <h2 className="mt-1 break-keep text-2xl font-extrabold tracking-tight">{t(`tasteQ_${question}`)}</h2>
+        <p className="text-sm text-muted">{t(stepKey === "companion" ? "tasteTapHint" : "tasteSwipeHint")}</p>
+        <h2 className="mt-1 break-keep text-2xl font-extrabold tracking-tight">{t(stepKey === "companion" ? "tasteQ_companion" : `tasteQ_${question}`)}</h2>
 
         {/* The card, with the next one peeking out behind it. */}
         <div className="relative mt-5 h-80">
-          {step < total - 1 && <div aria-hidden="true" className="ios-row absolute inset-x-4 -bottom-2.5 top-2.5 opacity-60" />}
+          {/* The next question, blurred behind; it sharpens and grows into place as this card flies off. */}
+          {nextStep && (
+            <div
+              aria-hidden="true"
+              key={`${step}-${nextStep}`}
+              className="ios-row ios-row-duel pointer-events-none absolute inset-0 flex items-stretch gap-1 p-2"
+              style={{
+                transform: leaving ? "translate3d(0, 0, 0) scale(1)" : "translate3d(0, 0.75rem, 0) scale(0.94)",
+                filter: leaving ? "blur(0px)" : "blur(3px)",
+                opacity: leaving ? 1 : 0.7,
+                transition: `transform ${FLY_MS}ms ease-out, filter ${FLY_MS}ms ease-out, opacity ${FLY_MS}ms ease-out`,
+              }}
+            >
+              {nextStep === "companion" ? (
+                <CompanionTiles />
+              ) : (["a", "b"] as const).map((which) => {
+                const next = nextStep;
+                const Picto = PICTOS[next][which];
+                return (
+                  <span className="flex flex-1 flex-col items-center justify-center gap-3 px-3 pb-12 pt-4 text-center" key={which}>
+                    <span className="grid h-14 w-14 place-items-center rounded-full bg-surface text-primary">
+                      <Picto className="h-7 w-7" />
+                    </span>
+                    <span className="min-h-12 break-keep text-lg font-extrabold leading-6 text-pretty">
+                      {t(which === "a" ? `tasteA_${next}` : `tasteB_${next}`)}
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+          {stepKey === "companion" ? (
+            <div className="ios-row ios-row-duel absolute inset-0 flex items-stretch gap-1 p-2" key="companion" style={cardStyle}>
+              <CompanionTiles onPick={pickCompanion} value={companion} />
+            </div>
+          ) : (
           <div
             className="ios-row ios-row-duel absolute inset-0 flex touch-none select-none items-stretch gap-1 p-2"
             key={question}
@@ -246,20 +355,29 @@ export function TasteSheet({
               </span>
             </span>
           </div>
+          )}
         </div>
 
         {/* The other two ways to answer, side by side right under the card: no lean either way, or not this one. */}
         <div className="mt-6 flex gap-2.5">
           <button
-            className={cn("ios-btn h-12 flex-1 rounded-full text-[0.9375rem] font-bold", current === "both" ? "ios-btn-on" : "text-muted-strong")}
-            onClick={() => answer("both")}
+            className={cn("ios-btn flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full text-[0.9375rem] font-bold", isSkipped ? "ios-btn-on" : "text-muted-strong")}
+            onClick={() => answer(null)}
             type="button"
           >
-            {t("tasteBoth")}
+            {isSkipped && <CheckIcon className="h-4 w-4" />}
+            {t(isSkipped ? "tasteSkipped" : "tasteSkip")}
           </button>
-          <button className="ios-btn h-12 flex-1 rounded-full text-[0.9375rem] font-bold text-muted-strong" onClick={() => answer(null)} type="button">
-            {t("tasteSkip")}
-          </button>
+          {stepKey !== "companion" && (
+            <button
+              className={cn("ios-btn flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full text-[0.9375rem] font-bold", current === "both" ? "ios-btn-on" : "text-muted-strong")}
+              onClick={() => answer("both")}
+              type="button"
+            >
+              {current === "both" && <CheckIcon className="h-4 w-4" />}
+              {t("tasteBoth")}
+            </button>
+          )}
         </div>
 
         <div className={cn("mt-auto flex items-center pt-4 [padding-bottom:calc(1rem+env(safe-area-inset-bottom))]", step > 0 ? "justify-start" : "justify-center")}>
@@ -281,5 +399,44 @@ export function TasteSheet({
         </div>
       </div>
     </div>
+  );
+}
+
+
+// The three "who comes along" choices as tiles on the card (tap one; no swiping on this step). Without onPick it is the
+// still picture shown blurred behind the card before it.
+function CompanionTiles({ onPick, value }: { onPick?: (value: TasteCompanion) => void; value?: TasteCompanion }) {
+  const t = useT();
+  return (
+    <>
+      {TASTE_COMPANIONS.map((option, index) => {
+        const Picto = COMPANION_PICTOS[option];
+        const body = (
+          <>
+            <span className="grid h-14 w-14 place-items-center rounded-full bg-surface text-primary">
+              <Picto className="h-7 w-7" />
+            </span>
+            <span className="text-lg font-extrabold">{t(`tasteCompanion_${option}`)}</span>
+          </>
+        );
+        const tile = cn(
+          "flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-[1.25rem] px-2 text-center transition-colors",
+          value === option ? "bg-primary/15" : "bg-transparent",
+        );
+        return (
+          <Fragment key={option}>
+            {/* The same faint line as between the two sides of the other questions. */}
+            {index > 0 && <span aria-hidden="true" className="my-10 w-px shrink-0 bg-gradient-to-b from-transparent via-primary/20 to-transparent" />}
+            {onPick ? (
+              <button className={cn(tile, "active:bg-primary/10")} onClick={() => onPick(option)} type="button">
+                {body}
+              </button>
+            ) : (
+              <span className={tile}>{body}</span>
+            )}
+          </Fragment>
+        );
+      })}
+    </>
   );
 }

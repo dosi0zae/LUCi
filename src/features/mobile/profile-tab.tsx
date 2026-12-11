@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { BookmarkIcon, BulbIcon, ChevronDownIcon, EyeIcon, HeartIcon, SlidersIcon, UserIcon } from "@/components/layout/app-icons";
+import { BookmarkIcon, BulbIcon, ChevronDownIcon, EyeIcon, HeartIcon, ShareIcon, UserIcon } from "@/components/layout/app-icons";
 import type { TastePicks } from "@/features/mobile/taste-picks";
 import { tasteLabels, tasteSummary } from "@/features/mobile/taste-sheet";
 import { loadGoogleScript, requestGoogleAccessToken, type GoogleAccount } from "@/features/mobile/google-auth";
@@ -13,7 +13,6 @@ import { localizePlace, type FeedTrip, type MobilePlace } from "@/features/mobil
 import { PlacePhoto } from "@/features/mobile/place-photo";
 import { useLocale, useT } from "@/features/mobile/i18n/i18n-context";
 import { LegalLinks } from "@/features/mobile/legal-links";
-import { SUPPORTED_LOCALES, localeLabel } from "@/features/mobile/i18n/translations";
 import { cn } from "@/lib/utils";
 
 type ProfileTabProps = {
@@ -44,10 +43,12 @@ type ProfileTabProps = {
   // "내 취향 찾기": the picks so far (null = not set) and the way to the questions.
   tastePicks: TastePicks | null;
   onOpenTaste: () => void;
+  // Opens 프로필 공유 (only when the account has a handle).
+  onShareProfile?: () => void;
 };
 
-type ProfileSubTab = "mine" | "saved" | "liked" | "recent" | "settings";
-const PROFILE_SUB_TAB_ORDER: ProfileSubTab[] = ["mine", "saved", "liked", "recent", "settings"];
+type ProfileSubTab = "mine" | "saved" | "liked" | "recent";
+const PROFILE_SUB_TAB_ORDER: ProfileSubTab[] = ["mine", "saved", "liked", "recent"];
 
 // The official multicolour "G" (Google's brand rules: it sits on white, in its own colours).
 function GoogleG({ className }: { className?: string }) {
@@ -138,32 +139,6 @@ function GoogleSignInButton({
   );
 }
 
-function LanguageSwitcher() {
-  const t = useT();
-  const { locale, setLocale } = useLocale();
-
-  return (
-    <div>
-      <p className="text-sm font-bold text-muted-strong">{t("languageSetting")}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {SUPPORTED_LOCALES.map((option) => (
-          <button
-            className={cn(
-              "rounded-full px-4 py-2 text-sm font-extrabold transition",
-              locale === option ? "bg-primary text-white" : "ios-btn",
-            )}
-            key={option}
-            onClick={() => setLocale(option)}
-            type="button"
-          >
-            {localeLabel[option]}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function ProfileTab({
   account,
   bookmarkedPlaces,
@@ -188,6 +163,7 @@ export function ProfileTab({
   signInError,
   tastePicks,
   onOpenTaste,
+  onShareProfile,
 }: ProfileTabProps) {
   const t = useT();
   const { locale } = useLocale();
@@ -198,6 +174,11 @@ export function ProfileTab({
   function selectSubTab(next: ProfileSubTab) {
     if (next === subTab) {
       return;
+    }
+    // Scrolled down a long list: the new list starts right under the tab bar, not halfway down.
+    const bar = document.getElementById("profile-subtabs");
+    if (bar && bar.getBoundingClientRect().top < 64) {
+      bar.scrollIntoView({ block: "start" });
     }
     setSlideClass(
       PROFILE_SUB_TAB_ORDER.indexOf(next) > PROFILE_SUB_TAB_ORDER.indexOf(subTab)
@@ -241,7 +222,7 @@ export function ProfileTab({
     );
   }
 
-  const courseTabs: { id: Exclude<ProfileSubTab, "settings">; label: string; trips: FeedTrip[]; emptyLabel: string }[] = [
+  const courseTabs: { id: ProfileSubTab; label: string; trips: FeedTrip[]; emptyLabel: string }[] = [
     {
       id: "mine",
       label: t("tabMine"),
@@ -281,11 +262,12 @@ export function ProfileTab({
             <img
               alt=""
               className="h-16 w-16 shrink-0 rounded-full object-cover"
+              data-profile-avatar
               referrerPolicy="no-referrer"
               src={account.picture}
             />
           ) : (
-            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-strong">
+            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-strong" data-profile-avatar>
               <UserIcon className="h-8 w-8" />
             </span>
           )}
@@ -293,9 +275,6 @@ export function ProfileTab({
             <h2 className="truncate text-xl font-extrabold">{account?.name ?? t("travelerName")}</h2>
             <p className="truncate text-sm text-muted">{account?.email ?? "@trip.chain.user"}</p>
           </div>
-          <Button className="ml-auto" onClick={onToggleSignIn} shape="pill" size="sm" variant="secondary">
-            {t("signOut")}
-          </Button>
         </div>
         <div className="mt-3.5 flex items-center gap-5 px-1">
           {[
@@ -323,14 +302,29 @@ export function ProfileTab({
             </button>
           ))}
         </div>
-        {onEditProfile && (
-          <button
-            className="ios-btn mt-3.5 h-10 w-full rounded-full text-sm font-extrabold text-muted-strong transition active:scale-[0.98]"
-            onClick={onEditProfile}
-            type="button"
-          >
-            {t("editProfile")}
-          </button>
+        {/* 프로필 편집, with 프로필 공유 (a QR card and link, profile-share-sheet.tsx) beside it. */}
+        {(onEditProfile || onShareProfile) && (
+          <div className="mt-3.5 flex gap-2">
+            {onEditProfile && (
+              <button
+                className="ios-btn h-10 flex-1 rounded-full text-sm font-extrabold text-muted-strong transition active:scale-[0.98]"
+                onClick={onEditProfile}
+                type="button"
+              >
+                {t("editProfile")}
+              </button>
+            )}
+            {onShareProfile && (
+              <button
+                aria-label={t("profileShareTitle")}
+                className="ios-btn grid h-10 w-12 place-items-center rounded-full text-muted-strong transition active:scale-[0.98]"
+                onClick={onShareProfile}
+                type="button"
+              >
+                <ShareIcon className="h-[1.125rem] w-[1.125rem]" />
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -369,20 +363,19 @@ export function ProfileTab({
         <ChevronDownIcon className="h-4 w-4 shrink-0 -rotate-90 text-muted" />
       </button>
 
-      <div className="mt-6">
+      <div className="mt-6 scroll-mt-[4.25rem]" id="profile-subtabs">
         <SlidingTabs
           fullWidth
           onChange={selectSubTab}
           options={PROFILE_SUB_TAB_ORDER.map((id) => ({
             value: id,
-            ariaLabel: id === "settings" ? t("tabSettings") : courseTabs.find((tab) => tab.id === id)?.label,
+            ariaLabel: courseTabs.find((tab) => tab.id === id)?.label,
             label: (
               <>
                 {id === "mine" && <span className="text-sm font-extrabold leading-5">MY</span>}
                 {id === "saved" && <BookmarkIcon className="h-5 w-5" />}
                 {id === "liked" && <HeartIcon className="h-5 w-5" filled={id === subTab} />}
                 {id === "recent" && <EyeIcon className="h-5 w-5" />}
-                {id === "settings" && <SlidersIcon className="h-5 w-5" />}
               </>
             ),
           }))}
@@ -392,12 +385,7 @@ export function ProfileTab({
 
       <div className="min-h-[55vh]" {...swipe}>
       <div className={cn("mt-3", slideClass)} key={subTab}>
-        {subTab === "settings" ? (
-          <div className="px-1 pt-2">
-            <LanguageSwitcher />
-          </div>
-        ) : (
-          activeCourseTab && (
+        {activeCourseTab && (
             <>
               <TripFeedList
                 emptyLabel={activeCourseTab.emptyLabel}
@@ -415,7 +403,7 @@ export function ProfileTab({
                 <div className="mt-6">
                   <h3 className="text-lg font-extrabold">{t("savedPlacesHeading")}</h3>
                   {bookmarkedPlaces.length === 0 ? (
-                    <p className="mt-2 text-sm leading-5 text-muted">{t("emptySavedPlaces")}</p>
+                    <p className="mt-2 break-keep text-sm leading-5 text-muted text-pretty">{t("emptySavedPlaces")}</p>
                   ) : (
                     <div className="place-list-scroll -mx-3 -mb-6 mt-0 flex gap-3 overflow-x-auto px-3 pb-6 pt-2">
                       {bookmarkedPlaces.map((place) => {
@@ -442,8 +430,7 @@ export function ProfileTab({
                 </div>
               )}
             </>
-          )
-        )}
+          )}
       </div>
       </div>
     </div>

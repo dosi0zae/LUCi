@@ -136,13 +136,14 @@ export function CreatorProfileSheet({
 
       <div className="app-scroll-area min-w-0 flex-1 overflow-y-auto px-5 pb-8 pt-1">
         <div className="flex items-center gap-3">
-          {profile ? (
-            <ProfileAvatar className="h-16 w-16" iconClassName="h-8 w-8" picture={profile.picture} />
-          ) : (
-            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-primary-soft text-xl font-extrabold text-primary-strong">
-              {name.slice(0, 1)}
-            </span>
-          )}
+          {/* Before their profile has loaded, the picture their courses carry (else the person icon), never a letter. */}
+          <span className="inline-flex shrink-0 rounded-full" data-creator-avatar>
+            <ProfileAvatar
+              className="h-16 w-16"
+              iconClassName="h-8 w-8"
+              picture={profile ? profile.picture : (shownTrips.find((trip) => trip.authorPicture)?.authorPicture ?? null)}
+            />
+          </span>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xl font-extrabold">{name}</h1>
             {!hasAccount && <p className="text-xs text-muted">@{authorHandle}</p>}
@@ -178,6 +179,7 @@ export function CreatorProfileSheet({
           <TripFeedList
             emptyLabel={t("creatorEmpty")}
             likedIds={likedIds}
+            hideAuthorAvatar
             mode="explore"
             onOpenTrip={onOpenTrip}
             onToggleLike={onToggleLike}

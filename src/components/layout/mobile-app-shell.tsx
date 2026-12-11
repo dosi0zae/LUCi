@@ -31,6 +31,7 @@ import {
   RotateUpIcon,
   RouteIcon,
   SearchIcon,
+  SettingsIcon,
   TrashIcon,
   UserIcon,
 } from "@/components/layout/app-icons";
@@ -61,6 +62,9 @@ import { buildPromptSuggestions, fetchSeoulWeather } from "@/features/mobile/pro
 import { PlaceMapScreen } from "@/features/mobile/place-map-screen";
 import { categoryText, isCustomId, loadCustomPlaces, subscribeCustomPlaces } from "@/features/mobile/custom-places";
 import { CategorySheet, type PlaceBadgeKind } from "@/features/mobile/category-sheet";
+import { AvatarFlight } from "@/features/mobile/avatar-flight";
+import { ProfileShareSheet } from "@/features/mobile/profile-share-sheet";
+import { SettingsSheet } from "@/features/mobile/settings-sheet";
 import { SideMenu } from "@/features/mobile/side-menu";
 import { ConstellationCard } from "@/features/mobile/constellation-card";
 import { decodeCourseFromLocation } from "@/features/mobile/course-share";
@@ -255,6 +259,10 @@ export function MobileAppShell() {
   // Set just before a tab change that brings its own motion (the trend sheet growing into explore): the new tab then
   // only fades in instead of sliding in from the side.
   const tabEntryOverrideRef = useRef<string | null>(null);
+  // The three main screens share one scroll box. Each keeps its own place: going forward (to explore or the profile) starts
+  // at the top; coming back to the first screen / course returns to where it was left.
+  const mainScrollRef = useRef<HTMLDivElement>(null);
+  const tabScrollRef = useRef<Record<string, number>>({});
   if (activeTab !== prevActiveTab) {
     setTabSlideClass(
       tabEntryOverrideRef.current ??
@@ -523,6 +531,16 @@ export function MobileAppShell() {
   // "내 취향 찾기" picks (taste-picks.ts) and whether its questions are open.
   const [tastePicks, setTastePicks] = useState<TastePicks | null>(null);
   const [isTasteOpen, setIsTasteOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isSharingProfile, setIsSharingProfile] = useState(false);
+  useLayoutEffect(() => {
+    const box = mainScrollRef.current;
+    if (!box) return;
+    box.scrollTop = activeTab === "home" ? (tabScrollRef.current.home ?? 0) : 0;
+    tabScrollRef.current[activeTab] = box.scrollTop;
+  }, [activeTab]);
+  // Your picture flying from your course's corner to the profile (avatar-flight.tsx), from where it was tapped.
+  const [avatarFlight, setAvatarFlight] = useState<{ left: number; top: number; size: number; picture: string | null; target?: string } | null>(null);
   const localTasteRef = useRef<TastePicks | null>(null);
   useEffect(() => {
     localTasteRef.current = tastePicks;
@@ -964,6 +982,15 @@ export function MobileAppShell() {
     // later refresh doesn't open it again.
     const decoded = decodeCourseFromLocation(window.location.search);
     if (!decoded) {
+      // A profile link (프로필 공유: /mobile?profile=<handle>) opens that person's profile, once; then it leaves the URL.
+      const profileHandle = new URLSearchParams(window.location.search).get("profile");
+      if (profileHandle && /^[a-z0-9_.-]{1,40}$/i.test(profileHandle)) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setViewingAuthorHandle(profileHandle);
+        const next = new URL(window.location.href);
+        next.searchParams.delete("profile");
+        window.history.replaceState(window.history.state, "", next.toString());
+      }
       return;
     }
     startedFromLinkRef.current = true;
@@ -1413,6 +1440,9 @@ export function MobileAppShell() {
     // Browser Back during generation bumps this counter; the run then drops its result.
     const run = ++courseRunRef.current;
     const isCancelled = () => run !== courseRunRef.current;
+    // A new course starts at its top, not where the last one was scrolled to.
+    mainScrollRef.current?.scrollTo({ top: 0 });
+    tabScrollRef.current.home = 0;
     setIsRecommending(true);
     setIsGenerating(true);
     setIsMenuOpen(false);
@@ -2393,6 +2423,8 @@ export function MobileAppShell() {
   useHistoryLayers([
     { open: isEditingProfile, close: () => setIsEditingProfile(false) },
     { open: isTasteOpen, close: () => setIsTasteOpen(false) },
+    { open: isSettingsOpen, close: () => setIsSettingsOpen(false) },
+    { open: isSharingProfile, close: () => setIsSharingProfile(false) },
     { open: isMenuOpen, close: () => setIsMenuOpen(false) },
     { open: viewingAuthorHandle !== null, close: () => setViewingAuthorHandle(null) },
     { open: openTripId !== null, close: () => setOpenTripId(null) },
@@ -2484,10 +2516,12 @@ export function MobileAppShell() {
         />
         <div
           className="app-scroll-area min-h-0 flex-1 overflow-y-auto"
+          ref={mainScrollRef}
           // Room to scroll a focused field above the keyboard (the first screen instead lifts
           // its two bottom buttons, so its layout stays put).
           style={activeTab === "home" && !hasResult ? undefined : { paddingBottom: "var(--kb-h, 0px)" }}
           onScroll={(event) => {
+            tabScrollRef.current[activeTab] = event.currentTarget.scrollTop;
             // Once the page title has scrolled up under the floating profile/explore
             // buttons, a frosted fade appears behind them so they stay legible over
             // whatever is scrolling past.
@@ -2579,7 +2613,8 @@ export function MobileAppShell() {
                   />
                 </div>
 
-                <div className="relative z-10 px-5 pt-10 text-center">
+                {/* Starts a little below the menu button, so the logo does not sit level with it. */}
+                <div className="relative z-10 px-5 pt-[4.5rem] text-center">
                   {/* While the box is in use nothing in the layout moves (on iOS the keyboard makes the browser pan
                       the page itself, and anything the page does to the layout at the same time fights that pan
                       and judders). Only transforms and opacity: the logo shrinks to half size and travels down to
@@ -3267,6 +3302,7 @@ export function MobileAppShell() {
                 followCounts={ownProfile ? { followers: ownProfile.followers, following: ownProfile.following } : null}
                 onEditProfile={ownProfile ? () => setIsEditingProfile(true) : undefined}
                 onOpenTaste={() => setIsTasteOpen(true)}
+                onShareProfile={ownProfile?.handle ? () => setIsSharingProfile(true) : undefined}
                 tastePicks={tastePicks}
                 bookmarkedPlaces={bookmarkedPlaces}
                 googleEnabled={Boolean(GOOGLE_CLIENT_ID)}
@@ -3474,6 +3510,17 @@ export function MobileAppShell() {
                 </div>
               </div>
             )}
+            {/* 설정 sits top right on the profile (the gear), across from Back. */}
+            {activeTab === "profile" && (
+              <button
+                aria-label={t("tabSettings")}
+                className="absolute right-4 [top:calc(0.75rem+env(safe-area-inset-top))] z-20 ios-glass grid h-11 w-11 place-items-center rounded-full text-muted-strong"
+                onClick={() => setIsSettingsOpen(true)}
+                type="button"
+              >
+                <SettingsIcon className="h-[1.375rem] w-[1.375rem]" />
+              </button>
+            )}
             {activeTab !== "home" && (
               <button
                 aria-label={t("backAria")}
@@ -3614,10 +3661,21 @@ export function MobileAppShell() {
             onDelete={deleteTrip}
             onSetVisibility={setTripVisibility}
             onLoadToChain={loadTripToChain}
-            onOpenAuthor={(handle) => setViewingAuthorHandle(handle)}
-            onOpenMyProfile={() => {
+            onOpenAuthor={(handle, from) => {
+              if (from) {
+                const rect = from.getBoundingClientRect();
+                setAvatarFlight({ left: rect.left, top: rect.top, size: rect.width, picture: openTrip?.authorPicture ?? null, target: "[data-creator-avatar]" });
+              }
+              setViewingAuthorHandle(handle);
+            }}
+            onOpenMyProfile={(from) => {
+              const rect = from.getBoundingClientRect();
+              setAvatarFlight({ left: rect.left, top: rect.top, size: rect.width, picture: displayAccount?.picture || null });
               setOpenTripId(null);
               setActiveTab("profile");
+              // Opened from the profile itself, the tab does not change, so its own reset (above) does not run: the profile opens at its top here.
+              mainScrollRef.current?.scrollTo({ top: 0 });
+              tabScrollRef.current.profile = 0;
             }}
             bookmarkedPlaceIds={bookmarkedPlaceIds}
             chainIds={chainIds}
@@ -3638,6 +3696,42 @@ export function MobileAppShell() {
         {/* First sign-in (or the first since nicknames exist): pick the name others see, or keep the Google one. */}
         {isSignedIn && ownProfile && !ownProfile.nicknameChosen && (
           <NicknameSetupSheet onDone={setOwnProfile} profile={ownProfile} />
+        )}
+
+        {isSharingProfile && ownProfile?.handle && (
+          <ProfileShareSheet
+            handle={ownProfile.handle}
+            name={displayAccount?.name ?? ownProfile.handle}
+            onClose={() => setIsSharingProfile(false)}
+            picture={displayAccount?.picture || null}
+          />
+        )}
+
+        {avatarFlight && (
+          <AvatarFlight frame={frameRef.current} from={avatarFlight} onDone={() => setAvatarFlight(null)} picture={avatarFlight.picture} target={avatarFlight.target} />
+        )}
+
+        {isSettingsOpen && (
+          <SettingsSheet
+            account={isSignedIn ? { name: displayAccount?.name ?? account?.name ?? "", email: account?.email ?? "", picture: displayAccount?.picture ?? account?.picture ?? "" } : null}
+            canDeleteAccount={accountLinked}
+            onClose={() => setIsSettingsOpen(false)}
+            onDeleteAccount={async () => {
+              const response = await fetch("/api/me/profile", { method: "DELETE" }).catch(() => null);
+              if (!response?.ok) return false;
+              setIsSettingsOpen(false);
+              toggleSignIn();
+              return true;
+            }}
+            onSignOut={() => {
+              setIsSettingsOpen(false);
+              toggleSignIn();
+            }}
+            onTutorial={() => {
+              setIsSettingsOpen(false);
+              startTour();
+            }}
+          />
         )}
 
         {isTasteOpen && (
